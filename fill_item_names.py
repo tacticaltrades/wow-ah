@@ -5,7 +5,7 @@ Fill in item names the collector has seen but the items table lacks.
 Tries Blizzard's Forever item data first, then Wowhead's public tooltip data
 (Classic, then other game versions). Items found nowhere stay unnamed.
 """
-import json, sqlite3, sys, time, urllib.error, urllib.request
+import json, os, sqlite3, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = __file__.rsplit("/", 1)[0]
@@ -59,7 +59,12 @@ print(f"{len(new_ids)} new items, {len(todo)} without a name", flush=True)
 with ThreadPoolExecutor(8) as ex:
     found = dict(zip(todo, ex.map(blizzard, todo)))
 left = [i for i in todo if not found[i]]
+budget = float(os.environ.get("WOWHEAD_BUDGET_SECONDS", "inf"))   # CI caps this so a slow Wowhead can't stall the run
+start = time.time()
 for i in left:                       # Wowhead: gently, one at a time
+    if time.time() - start > budget:
+        print(f"Wowhead time budget used up; {sum(1 for j in left if j not in found or found[j] is None)} items left for next time")
+        break
     found[i] = wowhead(i)
 
 db.executemany("INSERT OR IGNORE INTO items (id, src) VALUES (?, 'none')", [(i,) for i in new_ids])

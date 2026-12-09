@@ -31,7 +31,9 @@ jobs:
         run: ci/db.sh download
       - name: Name newly seen items
         continue-on-error: true
+        timeout-minutes: 10
         env:
+          WOWHEAD_BUDGET_SECONDS: "300"
           BLIZZ_ID: ${{ secrets.BLIZZ_ID }}
           BLIZZ_SECRET: ${{ secrets.BLIZZ_SECRET }}
         run: |
