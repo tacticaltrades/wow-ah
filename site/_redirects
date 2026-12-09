@@ -1,0 +1,3 @@
+# Netlify only (GitHub Pages ignores this file): serve the daily data from the GitHub Pages site,
+# which GitHub Actions refreshes every morning.
+/data/*  https://tacticaltrades.github.io/wow-ah/data/:splat  200!

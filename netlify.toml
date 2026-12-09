@@ -1,0 +1,4 @@
+# For a Netlify site linked to this repo: no build step, publish the site/ folder.
+[build]
+  publish = "site"
+  command = ""
