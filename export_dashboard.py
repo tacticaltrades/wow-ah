@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""
+Writes the dashboard's data files from analyze.py's results.
+  python3 export_dashboard.py OUT_DIR
+Each file is JSON {rows, meta}; meta carries this script and analyze.py so the
+numbers can be checked and re-made.
+"""
+import contextlib, io, json, math, os, re, runpy, sys
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+out_dir = sys.argv[1]
+os.makedirs(out_dir, exist_ok=True)
+with contextlib.redirect_stdout(io.StringIO()):
+    g = runpy.run_path(os.path.join(HERE, "analyze.py"), run_name="analysis")
+
+meta = [
+    {"label": "export_dashboard.py", "value": open(__file__).read(), "type": "code", "lang": "python"},
+    {"label": "analyze.py", "value": open(os.path.join(HERE, "analyze.py")).read(), "type": "code", "lang": "python"},
+    {"label": "professions.py", "value": open(os.path.join(HERE, "professions.py")).read(), "type": "code", "lang": "python"},
+    {"label": "Input", "value": "ah.db (hourly snapshots of the Horde Auction House, house 113)"},
+]
+
+def clean(v):
+    if isinstance(v, float):
+        return None if math.isnan(v) else round(v, 4)
+    if hasattr(v, "item"):
+        return clean(v.item())
+    return v
+
+UNNAMED = re.compile(r"^item \d+$")
+
+def write(name, rows):
+    # Items no database has a name for yet ("item 287013") are useless to readers: leave them out.
+    rows = [r for r in rows if not any(isinstance(r.get(k), str) and UNNAMED.match(r[k])
+                                       for k in ("item", "product"))]
+    rows = [{k: clean(v) for k, v in r.items()} for r in rows]
+    with open(os.path.join(out_dir, name + ".json"), "w") as f:
+        json.dump({"rows": rows, "meta": meta}, f)
+    print(name, len(rows))
+
+p, n_snap = g["p"], g["n_snap"]
+write("summary", [{
+    "snapshots": int(n_snap),
+    "first": str(p.t.min().strftime("%Y-%m-%d %H:%M")),
+    "last": str(p.t.max().strftime("%Y-%m-%d %H:%M")),
+    "items_tracked": int(p.item_id.nunique()),
+    "liquid_items": int(len(g["liquid"])),
+}])
+
+hod = g["hod"]
+write("hourly", [{
+    "hour": int(h),
+    "price_pct": float(r["price_%"]),
+    "demand_pct": float((r.demand_idx - 1) * 100),
+    "supply_pct": float((r.supply - 1) * 100),
+    "new_listings_pct": float((r.new_idx - 1) * 100),
+} for h, r in hod.iterrows()])
+
+ci = g["cls_idx"]
+write("category_index", [dict({"day": str(d)}, **{c: float(ci.loc[d, c] * 100) for c in ci.columns})
+                         for d in ci.index])
+
+d2 = g["d2"].join(g["daily"][["van_gold_per_hr", "snaps"]])
+d2 = d2[d2.snaps >= 18]   # drop days missing more than 6 hours of usable snapshots
+write("daily_market", [{"day": str(d), "avg_listings": float(r.avg_listings),
+                        "listed_value_k": float(r.avg_value_k), "traded_gold_per_hr": float(r.van_gold_per_hr)}
+                       for d, r in d2.iterrows()])
+
+# Biggest price moves per period: each deep-market item's median price over the last 24 hours vs
+# the 24 hours that ended 1/7/30/91/365 days earlier. A period whose earlier window has fewer than
+# 12 hourly snapshots (not enough history yet) writes no rows; the page says when it will fill in.
+PERIODS = [("daily", 1), ("weekly", 7), ("monthly", 30), ("quarterly", 91), ("yearly", 365)]
+C, liq_all = g["C"], g["liq"]
+t_last = C.t.max()
+def window(end):
+    w = C[(C.t > end - pd.Timedelta(hours=24)) & (C.t <= end)]
+    return w.groupby("item_id").market_price.median(), w.t.nunique()
+now_px, _ = window(t_last)
+mv = []
+for period, n_days in PERIODS:
+    was_end = t_last - pd.Timedelta(days=n_days)
+    was_px, n_snaps = window(was_end)
+    if n_snaps < 12:
+        continue
+    df = pd.DataFrame({"early": was_px, "late": now_px}).dropna()
+    df = df[df.early >= 0.5]   # ignore sub-50s items for % moves
+    df["chg"] = (df.late / df.early - 1) * 100
+    df = df.join(liq_all[["name", "cls", "van_per_hr"]])
+    df = df[df["name"].notna() & ~df["name"].astype(str).str.match(r"^item \d+$")]
+    # 60 each way, so the page's "hide slow sellers" filter still leaves a full list
+    for direction, part in (("riser", df[df.chg > 0].sort_values("chg", ascending=False).head(60)),
+                            ("faller", df[df.chg < 0].sort_values("chg").head(60))):
+        for iid, r in part.iterrows():
+            mv.append({"key": f"{period}:{r['name']}", "period": period, "item": r["name"], "category": r.cls,
+                       "direction": direction, "since": was_end.strftime("%Y-%m-%d %H:%M"),
+                       "early_g": float(r.early), "late_g": float(r.late), "change_pct": float(r.chg),
+                       "vanished_per_hr": float(r.van_per_hr)})
+write("movers", mv)
+
+def sellers(df):
+    return [{"item": r["name"], "category": r.cls, "price_g": float(r.med_price), "listed": float(r.avg_qty),
+             "vanished_per_hr": float(r.van_per_hr), "turnover_pct_hr": float(r["turnover_%/hr"]),
+             "gold_per_day": float(r.gold_per_day)} for _, r in df.iterrows()]
+# Lists below keep more rows than the page shows, so its "hide slow sellers" filter still leaves a full list.
+write("fast_gold", sellers(g["fs"].sort_values("gold_per_day", ascending=False).head(150)))
+write("fast_turnover", sellers(g["fs2"].sort_values("turnover_%/hr", ascending=False).head(150)))
+
+# (The hand-picked "Crafting margins" list was dropped: "arbitrage" below covers every recipe.)
+
+# ---------- new sections: flips, alerts, swings, item history ----------
+asof = str(g["clean"].t.max().strftime("%Y-%m-%d %H:%M"))
+byh = g["byh"]   # each item's mean (log) price by hour of day vs its 24h median
+def hour_of(iid, fn):
+    return int(fn(byh.loc[iid])) if iid in byh.index and byh.loc[iid].notna().any() else None
+write("underpriced", [{"item": r["name"], "category": r.cls, "usual_g": float(r.usual),
+                       "typical_discount_pct": float(r.typical_discount_pct), "per_day": float(r.per_day),
+                       "cheap_hour": int(r.usual_hour), "profit_each_g": float(r.profit_each),
+                       "profit_per_day_g": float(r.profit_per_day), "sell_hour": hour_of(iid, lambda s: s.idxmax()),
+                       "sold_per_hr": float(r.van_per_hr)}
+                      for iid, r in g["underpriced"][~g["underpriced"].name.str.match(r"^item \d+$")].head(200).iterrows()])
+
+al = g["alerts"]
+al = pd.concat([al.sort_values("change_pct").head(60), al.sort_values("change_pct", ascending=False).head(60)])
+al = al[~al.index.duplicated()]
+write("alerts", [{"item": r["name"], "category": r.cls, "usual_g": float(r.usual), "now_g": float(r.now),
+                  "change_pct": float(r.change_pct), "direction": "up" if r.change_pct > 0 else "down",
+                  "sold_per_hr": float(r.van_per_hr), "as_of": asof} for _, r in al.iterrows()])
+
+write("swings", [{"item": r["name"], "category": r.cls, "price_g": float(r.med_price),
+                  "swing_pct": float(r.swing_pct), "cheapest_hour": int(r.cheap_hour),
+                  "dearest_hour": int(r.dear_hour), "sold_per_hr": float(r.van_per_hr)}
+                 for _, r in g["vt"].sort_values("swing_pct", ascending=False).head(150).iterrows()])
+
+# Best time to sell: every liquid item's price by hour of day, vs its own 25h rolling median.
+# The pattern is checked by splitting the days in two (odd/even dates) and correlating the
+# two 24-hour profiles: a pattern that repeats in both halves is real, one that doesn't is noise.
+LL = g["L"].dropna(subset=["rel"]).copy()
+byh_all = LL.groupby(["item_id", "hour"]).lrel.mean().unstack().reindex(columns=range(24))
+LL["half"] = pd.to_datetime(LL.day).map(lambda d: d.toordinal() % 2)
+halves = LL.groupby(["item_id", "half", "hour"]).lrel.mean().unstack().reindex(columns=range(24))
+liq = g["liq"]
+st = []
+for iid, prof in byh_all.iterrows():
+    if prof.notna().sum() < 20 or iid not in liq.index:
+        continue
+    try:
+        a, b = halves.loc[(iid, 0)], halves.loc[(iid, 1)]
+        ok = a.notna() & b.notna()
+        r = float(np.corrcoef(a[ok], b[ok])[0, 1]) if ok.sum() >= 12 and a[ok].std() > 0 and b[ok].std() > 0 else np.nan
+    except KeyError:
+        r = np.nan
+    best, worst = int(prof.idxmax()), int(prof.idxmin())
+    gain = (math.exp(prof.max() - prof.min()) - 1) * 100
+    pattern = ("Any time" if gain < 3 else "Reliable" if r >= 0.5 else "Loose" if r >= 0.2 else "No clear pattern")
+    l = liq.loc[iid]
+    row = {"item": l["name"], "category": l.cls, "price_g": float(l.med_price), "sold_per_hr": float(l.van_per_hr),
+           "best_hour": best, "worst_hour": worst, "gain_pct": round(gain, 1),
+           "best_vs_avg_pct": round((math.exp(prof.max()) - 1) * 100, 1), "pattern": pattern,
+           "consistency": None if np.isnan(r) else round(r, 2)}
+    for h in range(24):
+        row[f"h{h}"] = None if pd.isna(prof[h]) else round((math.exp(prof[h]) - 1) * 100, 1)
+    st.append(row)
+st.sort(key=lambda r: -(r["price_g"] * r["sold_per_hr"]))
+seen_names = set()
+st = [r for r in st if not (r["item"] in seen_names or seen_names.add(r["item"]))]   # item is the row key
+write("sell_timing", st)
+
+h = g["hist"].sort_values(["name", "bucket"])
+write("item_history", [{"item": r["name"], "time": r.bucket.strftime("%Y-%m-%dT%H:%M"),
+                        "price_g": float(r.price), "listed": float(r.listed)} for _, r in h.iterrows()])
+
+# ---------- profession advisor ----------
+sys.path.insert(0, HERE)
+from professions import build
+raw, crafts, uses, patterns = build(g)
+def top(df, by, n, asc=False):
+    return df.sort_values(by, ascending=asc).groupby("profession", group_keys=False).head(n)
+write("prof_raw", [{"profession": r.profession, "item": r["item"], "price_g": float(r.price_g),
+                    "sold_per_hr": float(r.sold_per_hr), "gold_per_day": float(r.gold_per_day),
+                    "change_7d_pct": None if pd.isna(r.change_7d_pct) else float(r.change_7d_pct)}
+                   for _, r in top(raw, "gold_per_day", 60).iterrows()])
+ok = crafts[(crafts.sold_per_hr >= 0.5)]
+write("prof_crafts", [{"profession": r.profession, "recipe": r.recipe, "product": r["product"], "makes": float(r.makes),
+                       "materials": r.materials, "mat_list": r.mat_list, "cost_g": float(r.cost_g), "sell_g": float(r.sell_g),
+                       "profit_g": float(r.profit_g), "margin_pct": float(r.margin_pct), "sold_per_hr": float(r.sold_per_hr)}
+                      for _, r in top(ok, "profit_g", 80).iterrows()])
+uses_rows = uses[uses.raw_profession.notna()] if not uses.empty else uses
+write("prof_uses", [{"item": r["item"], "raw_profession": r.raw_profession, "use_profession": r.use_profession,
+                     "recipe": r.recipe, "raw_net_g": float(r.raw_price_g) * 0.95,
+                     "per_unit_crafted_g": float(r.per_unit_crafted_g), "best": r.best,
+                     "product_sold_per_hr": float(r.product_sold_per_hr)} for _, r in uses_rows.iterrows()])
+pp = patterns[patterns.product_sold_per_hr >= 0.5].copy()
+write("prof_patterns", [{"profession": r.profession, "pattern": r.pattern, "price_g": float(r.price_g),
+                         "sold_per_hr": float(r.sold_per_hr), "craft_profit_g": float(r.craft_profit_g),
+                         "product_sold_per_hr": float(r.product_sold_per_hr),
+                         "crafts_to_pay_back": None if pd.isna(r.crafts_to_pay_back) else float(r.crafts_to_pay_back)}
+                        for _, r in top(pp, "craft_profit_g", 60).iterrows()])
+
+# Buy, craft, sell: every recipe's profit or loss when all its materials are bought (AH median over
+# 72 hours, or the vendor price for vendor-only materials) and its product sold after the 5% AH cut.
+COOLDOWNS = {"Mooncloth", "Refined Deeprock Salt (Salt Shaker)"}
+# Crafts that lose money are kept too (the page hides them unless asked), so it can say what not to craft.
+arb = crafts[crafts.sold_per_hr >= 0.5].sort_values("profit_g", ascending=False)
+write("arbitrage", [{"key": f"{r.profession}:{r.recipe}:{r['product']}", "profession": r.profession, "recipe": r.recipe,
+                     "product": r["product"], "makes": float(r.makes), "materials": r.materials, "mat_list": r.mat_list,
+                     "cost_g": float(r.cost_g), "sell_g": float(r.sell_g), "cut_g": float(r.sell_g) * 0.05,
+                     "profit_g": float(r.profit_g), "margin_pct": float(r.margin_pct), "sold_per_hr": float(r.sold_per_hr),
+                     "vendor_mats": sum(1 for m in r.mat_list if m["from"] == "vendor"),
+                     # crafts on a shared cooldown (days between crafts), so the profit is per cooldown, not per hour
+                     "cooldown": bool(str(r.recipe).startswith("Transmute") or r.recipe in COOLDOWNS)}
+                    for _, r in arb.iterrows()])
+
+# Item details for the hover cards: every named item traded in the last 7 days.
+cl, items = g["clean"], g["items"]
+t1 = cl.t.max()
+wk = cl[cl.t >= t1 - pd.Timedelta(days=7)]
+prev_wk = cl[(cl.t < t1 - pd.Timedelta(days=7)) & (cl.t >= t1 - pd.Timedelta(days=14))]
+r72 = cl[cl.t >= t1 - pd.Timedelta(hours=72)]
+last = cl[cl.t == t1].set_index("item_id")
+info = pd.DataFrame({"price_g": r72.groupby("item_id").market_price.median(),
+                     "sold_per_hr": wk.groupby("item_id").vanished_qty.mean(),
+                     "listed": wk.groupby("item_id").quantity.mean(),
+                     "wk_px": wk.groupby("item_id").market_price.median(),
+                     "prev_px": prev_wk.groupby("item_id").market_price.median()})
+info = info[info.price_g.notna()].join(items[["name", "quality", "item_class", "item_subclass", "level", "required_level", "sell_price"]])
+info = info[info["name"].notna()]
+spark = cl[cl.t >= t1 - pd.Timedelta(days=14)].groupby(["item_id", "day"]).market_price.median().unstack()
+hours = {r["item"]: r for r in st}
+rows = []
+for iid, r in info.iterrows():
+    h = hours.get(r["name"])
+    sp = spark.loc[iid].dropna() if iid in spark.index else pd.Series(dtype=float)
+    rows.append({"item": r["name"], "quality": r.quality, "class": r.item_class, "subclass": r.item_subclass,
+                 "level": None if pd.isna(r.level) else int(r.level),
+                 "req_level": None if pd.isna(r.required_level) or not r.required_level else int(r.required_level),
+                 "vendor_g": None if pd.isna(r.sell_price) or not r.sell_price else float(r.sell_price) / 10000,
+                 "price_g": float(r.price_g), "now_min_g": float(last.min_price.get(iid)) if iid in last.index and pd.notna(last.min_price.get(iid)) else None,
+                 "sold_per_hr": float(r.sold_per_hr) if pd.notna(r.sold_per_hr) else None,
+                 "listed": float(r.listed) if pd.notna(r.listed) else None,
+                 "change_7d_pct": float((r.wk_px / r.prev_px - 1) * 100) if pd.notna(r.prev_px) and r.prev_px > 0 else None,
+                 "buy_hour": h["worst_hour"] if h else None, "sell_hour": h["best_hour"] if h else None,
+                 "pattern": h["pattern"] if h else None,
+                 "spark": [round(float(v), 4) for v in sp.values]})
+seen_names = set()
+rows = [r for r in sorted(rows, key=lambda r: -((r["sold_per_hr"] or 0) * r["price_g"]))
+        if not (r["item"] in seen_names or seen_names.add(r["item"]))]
+write("item_info", rows)

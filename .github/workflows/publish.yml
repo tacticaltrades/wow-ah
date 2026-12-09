@@ -1,0 +1,60 @@
+name: Publish dashboard (daily)
+
+on:
+  schedule:
+    - cron: "41 12 * * *"    # 7:41am EST / 8:41am EDT, after that hour's snapshot
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ah-db
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Download database
+        run: ci/db.sh download
+      - name: Name newly seen items
+        continue-on-error: true
+        env:
+          BLIZZ_ID: ${{ secrets.BLIZZ_ID }}
+          BLIZZ_SECRET: ${{ secrets.BLIZZ_SECRET }}
+        run: |
+          python3 -c "import ah_collector as c; open('/tmp/token','w').write(c.get_token())"
+          python3 fill_item_names.py /tmp/token
+          rm -f /tmp/token
+      - name: Save database and daily backup
+        run: |
+          ci/db.sh upload
+          ci/db.sh backup
+      - name: Export dashboard data
+        run: python3 export_dashboard.py site/data
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,31 @@
+name: Collect auctions (hourly)
+
+on:
+  schedule:
+    - cron: "11 * * * *"     # every hour at :11 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write            # upload the database to the "db" release
+
+concurrency:
+  group: ah-db               # one job touches the database at a time
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download database
+        run: ci/db.sh download
+      - name: Collect a snapshot
+        env:
+          BLIZZ_ID: ${{ secrets.BLIZZ_ID }}
+          BLIZZ_SECRET: ${{ secrets.BLIZZ_SECRET }}
+        run: TZ=America/New_York python3 ah_collector.py
+      - name: Upload database
+        run: ci/db.sh upload

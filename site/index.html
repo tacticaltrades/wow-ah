@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horde AH Market</title>
+<meta name="description" content="Daily-updated market dashboard for the WoW Forever PvP Horde Auction House.">
+<link rel="stylesheet" href="dash.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="dash.js"></script>
+</head>
+<body>
+<main class="page">
+
+<style>
+  .ah { display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .ah h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; text-wrap: balance; }
+  .ah h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0; text-wrap: balance; }
+  .ah p { margin: 0; max-width: 68ch; line-height: 1.5; }
+  .ah-head { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+  .ah-sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .ah-take { font-size: var(--cds-font-size-body); }
+  .ah-num { font-variant-numeric: tabular-nums; }
+  .ah-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--cds-gap-md); }
+  .ah-tile { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+  .ah-tile-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); letter-spacing: 0.02em; }
+  .ah-tile-value { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .ah-tile-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .ah-good { color: var(--color-ok); }
+  .ah-bad { color: var(--color-bad); }
+  .ah-warn { color: var(--color-warn); }
+  .ah-section { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+  .ah-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--cds-gap-lg); }
+  .ah-grid2 > * { min-width: 0; }
+  .ah-card { display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
+  .ah-card h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; }
+  .ah-chart { position: relative; min-height: 220px; width: 100%; }
+  .ah-chart svg { display: block; overflow: visible; }
+  .ah-tick { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); font-variant-numeric: tabular-nums; }
+  .ah-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-bottom: var(--cds-gap-xs); }
+  .ah-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .ah-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .ah-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+  .ah-tip b { display: block; margin-bottom: 2px; }
+  .ah-tip div { color: var(--cds-text-secondary); }
+  .ah-tablewrap { overflow-x: auto; }
+  .ah table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .ah th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .ah td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .ah th.r, .ah td.r { text-align: right; }
+  .ah td.name { white-space: normal; min-width: 150px; }
+  .ah-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); max-width: 72ch; line-height: 1.5; }
+  .ah details { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; }
+  .ah details summary { cursor: pointer; color: var(--color-fg); font-size: var(--cds-font-size-body); }
+  .ah details ul { margin: var(--cds-gap-sm) 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; max-width: 72ch; }
+  .ah-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm); }
+  .ah-controls label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .ah-chart.short { min-height: 140px; }
+  .ah-pill { display: inline-block; font-size: var(--cds-font-size-caption); border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; }
+  .ah-prof h4 { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); letter-spacing: 0.04em; text-transform: uppercase; margin: var(--cds-gap-sm) 0 0; }
+  .ah-prof h3 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-heading); margin: 0; }
+  .ah-prof { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); }
+  .ah-input { font: inherit; font-size: var(--cds-font-size-body); padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background-color: var(--color-bg); color: var(--color-fg); width: min(340px, 100%); box-sizing: border-box; }
+  .ah tr.ah-pick { cursor: pointer; }
+  .ah tr.ah-pick:hover td, .ah tr.ah-sel td { background-color: var(--color-panel); }
+  .ah-muted { color: var(--color-fg-muted); }
+  .ah-st-sum { font-size: var(--cds-font-size-body); }
+  .ah-st-sum b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+  .ah-tabs { display: flex; gap: var(--cds-gap-xs); overflow-x: auto; border-bottom: 1px solid var(--color-border-line); scrollbar-width: none; }
+  .ah-tab { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); background-color: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+  .ah-tab:hover { color: var(--color-fg); }
+  .ah-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+  .ah-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+  .ah-panel { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+  .ah-panel[hidden] { display: none; }
+  @media print {
+    .ah-tabs { display: none; }
+    .ah-panel + .ah-panel { break-before: page; }
+  }
+  .ah-mats { display: block; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); white-space: normal; }
+  .ah-chip-craft { color: var(--color-ok); }
+  .ah-chip-raw { color: var(--color-fg-muted); }
+
+  /* ---------- Modern look ---------- */
+  .ah { --ah-r: calc(var(--cds-radius) * 2); --ah-line: color-mix(in srgb, var(--color-border-line) 70%, transparent); gap: var(--cds-gap-lg); }
+  .ah-head { padding: var(--cds-pad-xl) var(--cds-pad-lg); border-radius: var(--ah-r); border: 1px solid var(--color-border-line);
+    background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--ah-horde) 12%, var(--color-panel)) 0%, var(--color-panel) 55%); gap: var(--cds-gap-md); }
+  .ah-eyebrow { font-size: var(--cds-font-size-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+  .ah h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.1; letter-spacing: -0.01em; }
+  .ah { --ah-horde: #b3121b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ah { --ah-horde: #e5484d; } }
+  :root[data-theme="dark"] .ah { --ah-horde: #e5484d; }
+  .ah h1.ah-title { display: flex; align-items: center; gap: 0.35em; color: var(--ah-horde); }
+  .ah-crest { display: inline-block; width: 0.86em; height: 1.47em; flex: none; background-color: currentColor; -webkit-mask: url("data:image/png;base64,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") center / contain no-repeat; mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAI0AAADwCAQAAACX6y8xAAAZ3ElEQVR42u2debQU1bXGf+dUc0EEVAYxiogTIINDcCDGaBI1MQ5J3hLjy2jUFY2+uKJk9r2sl8EXX6ImMZqYLMyLiYYYhxhJJCFxiEiiCA6AiKAgoDgwCtzL5d6uOuf9car79u2u4VRVd91uoXstYNHdVae+s/c+++z97X2gr18F4AQe5FYOAgoIdr8AgQTOZQMazUpOL//fLv5yAPgGHhoXD02RKxHlT3ZpYIZwGxqFh0b7f/6RMYCzqyqWwAEmMx+Ni0L7b4WL5hXO3FUVyzz0v7EBTbEMS+ntolH8d4XK7TIvIwtX+hZGB7w9FJp72HfXUiwHGMztFRYm6G0Uayln7DqKVQAms6gsGVFvF43L1bvCimVM79m8GapItYql0czikLe3YkkkMJ1ua2B6FOtVTgPk2xMcYy2urZAF+7eLpsjVrbBiycTCbZy7u6p8GPu3AfN3DGlucETV33amd7Tv3OmUb6NY85mY0OoInLzWNwFM4zJEWUlsgJnIC4HOXXLF2sA5gLAERyaexkwWYzKdaG6jzeqWBWAqq+sATI/V+Uqvx45eD/fg3RyRl1fyLTQ70dxJv1jRLgAnsjGTKgX5yTMZFAOO+exUnkKzlROsZTyT1NyPwqWI5kcxeu8AH2NbijUp3urMY2SESXaAgVxDty+tMxoPjQDm+euMi+ZLEaJdAD5Dd52BMe8imqf80EXt9AlgPI/5UuahWGap/hmhebysHgrN9fQPDFo6wKWohgBTAucFxlWBIykAcCkbyo6CQtPB4Y2XG3iiAhqF5hEm+GCUvFVjAC+nGLmBrIdJfoHDfPmU5UV6EveXP9flKTw5D4/oiV63ddFsYjp7Vq0MV5Wh0w0GZ2yFqozlWrbUbF09NB/OH5rSvxfzH0xioP+di3wt1w1+u2iWcRSC0XyG2bRXyUsPNJengaaQOf6i0UzmZrpZxTa6cTkpgVuW7d6K8cxlNQcwDAAPWQOBQjIijRku1ME4CxTQxviADUWj3QnFEI4EFDoAltJrcFo3rj4ejxFfcg4fSDQ6MhIogL3BH1vu0JCTCqW9r0wfSeFtn8PYDc1uaHIMTb7dX3o3NLulJh+pKTTBoHWVwRTNk0/sG0g0yt+MihrXXtc5nevlAY2uw0AVGqf88JvpoIMuNP0ZxF4MKYPi+om97K+uRkMj0KjM82cet4PlzGchK3iJDlxcwKGNvRnN4byPkziYAuDVRX68PBThiQxBcM//5eN8hbEx9xnMSVzHy36YQWWMCN5QjgA2jDDksDx1UNPAMpuzyrbFwcFB9HpLnIq02gimszQwCpMMmluAfo012Bf4dMR0SZKX+GwZlLjduSiHGAYzndetaCdhOQjFKxzTuDifA5zBtlRhTQPmz9nPD5CKhMQTOIg7UlEJeqLDL3NkY7w4CRzL+lSD89C8wb+ndhWE/6uLaE+tWC6axelifXHACIazItXAXDSLODwjecisau/hldSSU0QzyyLjmoJNdXdqYFb4BPt62LpxPJcJnO/U18ktAFenBmYxB9fNADrAGFalBEfh4jGtfubYAaahUvgWHppXGV/XlcEBjmVjyuSfQrGBo+ozIkMb2ZxiKAqPTk6u+y6tAJyTaqpKcvwse2ePYwske7IglQCX6AL190ELwJcyrVW/yV5cVABuTDUID83fUrD+7JeFP2Xyyi/JNmkF4OJUOxiFx1aOaFigTAKjWZ8yq67w6ODU9BbHAU5keyr33EXzjYYm4A1JJa1SeWjWcVi6qZPA/ikdLA/NSvZsaA5TICnwSCaleowByccocCjwQMpZ8dB8ouGkDQlMoTP1ptP1iWxOcnH9TgZgnqZfDmleB5iZWqkM5e4zycBxgA9QzMAMPz8XVriDYCIdqSlOHh7beKe9xREIhvNySi320DyVSmYETmI4HeAXmaKOmkW2VtH4DHdmcqjSMKCS0/tLcnNkBrkx473ObrwO8IUM+qt5k+GJH1EAbVzImYm5ORK4J4PcKDw8PhoPjgSOYlsmqz8zsbdg1sN70GimJ5Q4B8HZmSi4ZhO8f/SoBQ5t/CPDjVw0F5ajcknXw+4UhEQBDGZ1JnBcNHdFB2adTNs2o07bODChOjnAJ/BwUSg8FJ9PBI4D3JyxPMRFc1X4XSVwRAZlMjf4a0J1ksBEtvrAmqyBx0UJwHGA92TMVCk8dnBK8NgFEsGcTPkeF80ViXa0EhjOszXccJfzrK8jgAEsy0j599AsZnCQ0+EAF2asc9MopiaYb4FEcn/NXRWKLs6xBscBfpS54spF873a0UskB/BappoCD82L7GFtaYwH9dPA6fDQbOIkS5gd4PzMhSIKj2KtUjmYEjA3Y2b5jgSWpgB8M6J1gmYDY63AkcChbC/bqyxyM4cBlUolILPMmAtflEgJvhgZJjP5q3dYlRKC9DsOZKvQK6I5sXI6Cr4HnLU60mOKpdQ4wMV4MQ6+i+YvVvsxmTpP1nsfrnmNsT3PYP4y2WhTjUJK2tk21luqksel3BpLTXNwOYOfoGPhlsBi0vPDPAQO27iJk1nhV1yUL3w0j5Slxk2Zc1rLYAsjXAAuxLUsCiqi+UKsxSkA56ZUKCMtW/gpE8M3uMdxDY/RUf6JSgjNkxYUxQJwhu/52oe4j7eozz2aYmJDbKannZsZV6a2RBDVx3ERs3yA7OFx0cyKtTQOMIVNiebXQ/M8QyN35BI4iPZE0JSsyyzeGQ5LZa+I0msy17M5AaPFRfOrGMGXwKgUQTIXzS8iry2AYbyaABrzvWf5aDwsQc00DuVndFrKThHNT2KGLxnI31OsIwoXl7NjwZlrfW0Xjcf3GZSmp1JJgo5jrpXsFNFcHzl46fu+xdQ7nEERy7gDzLCExkWztSwvqZuxQIHpbI+9qYvmmph6/Q9l4HIqNGdGXL8A/KcV8KYH13E2VCgZQXz2kLj8kA/yEk4s93ZHzOcfQ6UmjCk07475TqfVdRwe53QWUIj34WTMpQQF/sUHeDYWnDidXYtMzVUXCDbFuJwbLJ5GsowP8xoF3PrRNg5gcYTNcdF8K0LgBTCKdan5VIrOyOYHDnBOzNUN8WiSvYWxsc8uBdZxNmsi511HzqrkVS6jiEghOQrBn3gRGVkG4EaqqykW+TzPUag3Ld/4sTtCDKmL5r9j5qPUgiNpiFXhsTMmyxgvNS6aHzaqkqcAXBeyVrlovh0DjQle/TDxAu6i+XmMfMdB46KZS1uj2BsCyVBWB8Z1XDQ3xmqxQNI/IfXDQ/EaI2NcMwe4INTFMLzCExL5MRIprWuONILNXBeIu8ZU4MeHLrq4hPWVG3+Lu36PN2PsjNkqRK1MtzDfwgGpbMigklRgCgSDAhNiLpp/WJEATJsoW+fPQ/OMhSI4wPdDVFWh2MSoBFsCBxjFETApAbe3lBP3Ah5hFf2tXDp7foPCo4v3WozOAX4fcs1S0U+SzNY5vMJc+D+28EHLnxq5qd09KzTrGWkFjUAwzCpz5PoPJbHJRj0UCI1C0cEES5kRfo+vTjR/gSvQdPh0Ibs5/1lA7khTZHKC2PD7KcYs4x6K9exvYQsFMIgVgWC7aO62HJfwo9YG0K/Baf5jTreicDgIPhowCIXmfYkUM45s5qL5onW65XA6AuM1ph2UsLiKkasr/ODsDo6GfVnrL8j/Y2GSJXAAG2uG4aK50tqlMrnuzohAqIvmCfpZS2EwlcTYwEEWim6A+TYaRRHNowbMB9AU8dD8ijYL7yQobOSi+XWCFJ0D/DjCE1F0cVqC/OX0wGu5aH5vMSqjLTf4auyi+ar54OsVbQhnM9qiS2NtUMpDszRBYlciOJCtIXLjohKQmCTwm0Boir6hKMRC6/BL/74KTVepc+gpFSQOzcucWbYqYRuGr9ZAo9B0J6pvlMD3QtYpD81ZVhbCTEWBJYFXUqje+ciQNWn/ihSfi+Lhko821K+I7TnFYAYjQu2OA3w4xO27LMEGTiLYJ9SBXMJASx6pYQbtDDDCHprXGRYhyUaRTmR5hcx5aD5tnsNovar4SKFZwScpBDYzdoDjA9TARfPHRNQjx5e/oE56n7Ve7QrAZ0MZF8voFwJNqZ/FFX5yoOc3L7G3+Y0DvLfX3JVgmsN7KsTOwey3HAQTAmYpOf9TIhjFlqoreWhWWMuMmYo7Q6F5MrJI+mj+WpUWcCsTAALBAJ6pkJuezJ7Lw1zKwTWXHs6GEAGeZmkheh6r2sEvovm+tcyYjeXGQJ/GRfNA1VT1aMFwbmBHTWm9opspPb6zA3wuRLA1mrd4kB9wHscyiTGMYj8+QVfA2uKi+W1ilTqz15XMsj0lgfMo+EiIMTc5VYd+fjuGQnlko7i63K+i+hePVj6BQLAXLwVEYlS5RYZ5d7OVjWwMcdQUmk2MSgCOYeI9XfFoLpqHEikl3BsRYHuo6vvDOIs72BiSuDZy32taHMxeyg3NHxatwk8emm8mJrd+pQKaUslQwdpaja5gkAZN1eWczlSmcjZXcidry7B5gbu2pyj0tnISwQjejGEwqIp3ODRLaEtQvmHqmrwyUVKzJYHcha1xcYliFbo5CdjslHiUbube44qPJOKBwoDyrtlFcV+i0NrerI0Mb/QA4VGM7KPioXiRfWqn1exet2duoOyhWZAoQO0AP/FXpmTVVI6fznUtmRHxIw8pA5DAH+ogNx46kdz0eNceiuVW++SSzBgjUI+mzx6K1UEy0+Pl7sxAxe/R2GcYaC03AhjKOjTdaL6eyAu+qm5nNMREhyTw6zrczPUd/UICUzwLjccmDrIOVUqGsaqOMvNiMBG/Z52awI7M9sZFsShBqXABwXfj6kusArFZjMCl0feWERnKpLe6NpFqfBrNg/SzhNMBPpiKqxomM6vYK9rlEAhGsj6zmBov+iTrPAWM4hpGWxpgiWAIL9btAItSTY4TPx+fr8NNTTnHyIT1UcI67j+zjsAoXoykw1WYtzYW1gmcP9PPMnFs33mtkKl0NlhmvmxftfuhzD0Ue3McRF35Gp/yCxLrdazSiqi1qdYY324xL4a26ka432459iLqBsy0wIBI7V7Pfvq+kISpJRgZ24fErTG8YZzu/6qT5DjAWX74Ka7PqK4Kp6SQGSeEXtbOGj6GDhE0DUi28iCzeZyVwH4IvBqrIhBoTkXwSOY2Pw4e5zOTPVCh11JIJB7b8ejv0+tEDPHxKhbgJOmI6wA3hdAyzJzdxqHlb7fxIZZG1sT9IKPkSOAj5S1omBppnuNzTOYdHMy5zIqhg7to/pmcq2VaiP0zJCy6lfPKtOtSm4wRoZtTkyr9Vob+JBI4kq2xwNxSdTrLBWwK3XebpgmpGkOZepE1VY+r0LziH0UlqxJdbdwXCo7r88Vl6h5HD0csDOYxL/NNtfT7zkpgKm9FRI7vTdvPywGO8w8v6xnCdk4M3DpKYCDzIgayOEEKxS7dXynJXwpYCc2KFtSLx7Q6m5i+1ZmJ+HdUJD0NCbZf6LfH8kZIhZyH5uJUSiWBB6qSQdVXnue3dQ5a7q8NMQvfydaCyAFO4U00RT/hOjjCbBUI73zmopifQmokMIZtkTajM5RXbJqILKgakwlcDc3atsoBJrPQH9qpMcl1hwIPhlDHNNtTtHwrUCp8Dl9nvhtTVfMuunqF6Fw/r525bZUD7M0duBZcFVNEuDPQH3XRXJy4iYtA8mikY/BcpCTXpgQ8NHOQ9dnAGDiOL6XJY8GZEUoEuidFr5JD6AzNNNlwRE1EsMQ9U3hsrOdJmCJRkv9gNgfIjUmZ7ZuoKsoBPh66OpW4YE6CdnpueTWjvo28bR/nmlB7c07i7OaPQ70lRTvjLKLJEsGhtPvO5zz2aEjjVksJ2y+wfWkRlbCHooBQZ68U9HAsFfNXaIq0Z/FmqMse+cYQb2JJgsOABTCc9YGWRqHYwXjLDISD4GhUfHichp86JTg8IE3fQyG0z2n3ZMRrZebWhKyMq/lm35+JFUaaTtbU0AHOCzHCCje2pUJQ5Fk0w6liM0MGckqiw5TGBX7bAx5jYYLyIfxTpzT09XGKggEBpx6YbsQDrdMq8NtQnt4FfWs1sqnU1wKbhLl+CbqNAohenK1KYNYwtLGHs8mGnjL3Bzpxqs6a0zh+rxib1xCGh1z7PjZXXbuloFnJ0hpLoYAjrObbcH5q+3NqpE/Ub9HDHTUOink10AjftNqZz1EBkqEQzOUpRGMPUmv0Gj+n5h4CmMhAlEUhDhwSAuK9eI02wY2ERgELeKOqI4AAxjDGQqU0cGCN1GkcNnGftdw1JTQawSZeqHoIgaLAREtoaiFUwL9YF1Pe3PQKJYFFgY881VLqaoklArg7j4PVG7+fWBAoH++M9WMFsCdDAjKrG5hThxM4+xgaDSzBrXLPJTCBoejImTf0x+rAl0LzCOvzcPgbLzUbA/sRDbWqCh/CoIANyB/zUKc8pGYn22seT1FgXAw0ZumWvWRLI9nG4+g8NomNl5qdvBWwAMMEC2jeUbW6KWApaxLtt5sYmmJIX6rDLTyTIQH/t9iiYWpTQBN/cliQXRDAZESkR6ypbbwigNnkFqrM6vF6sbMYbBf2Y2js1dtqFu63WFCnU8UbCo2hA11HP1RERnJQQNMfAYzkkNj7D6+BeClvpmpFljM0Ri2+zGwOww08E1AiOJ7RNRQzgcJhZOwd9qzxjp9GNTZKUx9oNDCbbk7jUabhogP2wppPBppb7RviaFuzR81ULMxLncgY/4XhvO6HOK9nIPgHlZtjy9uAk0P61BTR/CymyaHkyYrgp2nNcEyrxIPNiqHpRqF5smbTeADPR7C0Ho2QGgEM5IUqaF5tdDyYuobGL6lIs+/kNj7FBPZhL4YzjeWhiXyF5nX2CX1Qs4N6oyI556L5e6sAYyzVeHb4D1ACYSevs5YNkdRUox6TQq2dAA7slf8sovlfGtSPsf5+jQmNLyuTrE0FZX/240CGoyPIzwJFP46KhGZkr82lAJbkPe/ZQuNF/lbe7pnD9kpSEZ2o18Dk0PXGHIpVubl00KxpfNizvnuoh6tAEP6hSvGvg2K9Gt2rE+T61pGaUqR2Rcq98GgkXiiI+1TJlEtXK0GjcehgRgpHTAD7VxHne7/6U92iu7uVoDGQPEBX4pCkgeagiOV4SE1r1e48fWFZh2yTZBm3J1YpgaItMsXbv+ZOqrWkxjzarSkCTBqYEtmGo8+dtuxyI3iWp1MtrOMjVGRAFVT9a+So6aHRSLr8E5+SStsBEbG+PapgG8SAPDcKsm6Zg7tThbMHhzj+OsDWDIzoRN200CgcNnFTivhbWJpO+yuUqKAsCUa0ntSYR/wtrydO0rsRHJm2GudybCtCo5C8wW2J5EYDG/ECDbGGmswlvKvV9lA9cjODLQlcPw08H1pQDXv1khEBHEN/C8pS00GjkLzMbQlMsSDs5EET/hxUNVLNYZyc/LCr5ghsCcYnaA2k0Lw/UGpMt/JVVaEwF82fW5UrHN4UOez87zGBkmv2V7WdPT1UwqKhpoLmKDqs5MbQooP7qZnaua0B0GjWMCIfpZJ1JjZKFnGflb3RwHO0h5rtQoBsSDxGc3NsBJHmzDEIJtFu0cKu1Fy9EBqO7wgt9rmh3H6s5WoTbom1NwqFx7tC5Da8KXdJrX7Jvv7dnHrV3uazTo2O7bJoSlTDelpLYLLfZz3MTq3kch+eJJ22mkBurrI4W+OBUE6eMedeRPfO0iHTv+B8JnNgIEmJZkz3SoYE1EIFNWIqhEJzTExj056uRkU2s5KHmdD3xYN2cnNazIE1HlNDH6UHmvhuXSX4tzC+FaAx4NwV2e5gZcT53w5wgvVxwh4eWzi2NYAprTHbQ+TGHIESfY7lSZbQmGbL0+rvI8uGVbU4LOOmiPjNvJg1RSe407e5p/7nWTbWGA9mUchZKsbSRDVWebeV1Ji2TqKvGiFkkcgpdNYolYdmXWRXE1toPDTz7XsxNpsxrm28UUTF9A8xR7LFQaPw2MzE1tyJCyQDeKKmHZPm47HQnBYLjYvmkjzJSPVXqqPZXvGYhqoW3cXGBhoT2Go5K1P9mOfSVW4A56K4y+LM3NMjoTFHUB/WKr4MEY3Abiw3zbQ5YssBPhAJTekqDi39kkiG+Sd3KTSvMSLjScumE59sZWWqtDjHsQ1FN8ri7LFoaBSKnZzQaGXKR1MVDgu4xDeaf7I8cDaKmTGT+cla4Ta7Ob6UnTxK/1gXLewowJ6Tv45KdHpZS6jVsVZHAjgQeFxtyQDPyUPe83SXFJKFPushvaoL4E7/OHJa39ZUgpOt0EshWccfoPH77LwdJpWRwamB29maR7lYa/mSGocd3J5PiaFs6lqrIG77fJblw7JpLWjAHLHttBa/Jh912sn9eTGzWgsamMfKfNomtJZCaeDvebVNaGZoCgHEbZdH8ivgkC2kToJXeH43NMGWZi4d+TU4bS2X78FWpFQ3Rkp6L9wez7VejUIjXm4NUKtY3ppsc3Lo1daZZyvlVoJmYb7jlS0UPs25QYtsGZ9mE0t2Q1O7QilgBW/ktXtqLamB5XmPtnVcvpfyZgZLWqW70qq8u2Q1LzSdZSkxIaznd0MT7A1vZfVuaAgMlq+mnRZsnJDH9nIJXt7nrbQKNMvyH2vzQtPea4xL8+/i2PxSoxF4vLobmmCIVrNmNzTB0KylPa9Wus0OjQaKfosEDbzcFyNtXqnZSnu5icsTfVFZ2bxS005H+SyoRXnGhJt/OzmA5T4Ne01Evd0uqVBd7PDl5wW252+Em1mhNFv8fz3bN+OUTaxS2/zxPUTL9uVrFDSdQIENPN03rd6bXWrgXjY2niPcatB0odDM6KtuEbKJtwcvIPkdzyBbp0w5L6k5hDs5tO+m7/8BOWNlbdGRii4AAAAASUVORK5CYII=") center / contain no-repeat; }
+  .ah-take { font-size: var(--cds-font-size-body); line-height: 1.55; }
+  .ah-take b { font-weight: var(--cds-font-weight-medium); }
+
+  /* Tab bar: a sticky segmented control */
+  .ah-tabbar { position: sticky; top: 0; z-index: 5; padding: var(--cds-pad-sm) 0; background-color: color-mix(in srgb, var(--color-bg) 88%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .ah-tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--color-border-line); border-radius: 999px; background-color: var(--color-panel); overflow-x: auto; scrollbar-width: none; width: fit-content; max-width: 100%; box-sizing: border-box; }
+  .ah-tabs::-webkit-scrollbar { display: none; }
+  .ah-tab { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); background-color: transparent; border: 0; border-radius: 999px; padding: 8px 16px; margin: 0; cursor: pointer; white-space: nowrap; }
+  .ah-tab svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ah-tab:hover { color: var(--color-fg); background-color: color-mix(in srgb, var(--color-fg) 7%, transparent); }
+  .ah-tab[aria-selected="true"] { color: var(--color-bg); background-color: var(--color-fg); box-shadow: var(--cds-shadow-popover); }
+  .ah-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ah-tab { transition: background-color var(--cds-dur-slow) var(--cds-ease-out), color var(--cds-dur-slow) var(--cds-ease-out); }
+    .ah-panel:not([hidden]) { animation: ah-in var(--cds-dur-slow) var(--cds-ease-out); }
+    @keyframes ah-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  }
+
+  /* Global "hide slow sellers" filter, beside the tabs */
+  .ah-tabbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cds-gap-sm); }
+  .ah-liq { display: flex; align-items: center; gap: var(--cds-gap-xs); padding: 4px 4px 4px 14px; border: 1px solid var(--color-border-line); border-radius: 999px; background-color: var(--color-panel); }
+  .ah-liq label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); white-space: nowrap; }
+  .ah-liq .dash-select { border: 0; background-color: transparent; }
+
+  /* Item names with a hover card */
+  .ah-ref { text-decoration: underline dotted color-mix(in srgb, var(--color-fg) 40%, transparent); text-underline-offset: 3px; cursor: help; }
+  .ah-tip { position: absolute; z-index: 30; width: 280px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: var(--cds-pad-md); border: 1px solid color-mix(in srgb, var(--color-fg) 22%, transparent); border-radius: var(--ah-r); background-color: color-mix(in srgb, var(--color-fg) 3%, var(--color-panel)); box-shadow: var(--cds-shadow-popover), 0 0 0 1px color-mix(in srgb, var(--color-bg) 60%, transparent); pointer-events: none; font-size: var(--cds-font-size-caption); overflow-wrap: anywhere; white-space: normal; }
+  .ah-tip > div, .ah-tip h4, .ah-tip p, .ah-tip dl, .ah-tip dt, .ah-tip dd { min-width: 0; max-width: 100%; }
+  .ah-tip-req { display: block; margin-top: 2px; white-space: nowrap; }
+  .ah-tip .ah-nowrap { white-space: nowrap; }
+  .ah-tip h4 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+  .ah-tip-sub { color: var(--ah-tip-desc); margin: 6px 0 var(--cds-gap-sm); padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--color-fg) 14%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--color-fg) 14%, transparent); }
+  .ah-tip dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px var(--cds-gap-md); margin: 0; }
+  .ah-tip dt { color: var(--color-fg-muted); }
+  .ah-tip dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .ah-tip svg { display: block; width: 100%; height: 44px; margin-top: var(--cds-gap-sm); overflow: visible; }
+  .ah-tip-foot { color: var(--color-fg-muted); margin-top: 4px; }
+  .ah { --ah-tip-desc: #8a6a00; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ah { --ah-tip-desc: #e8cf7a; } }
+  :root[data-theme="dark"] .ah { --ah-tip-desc: #e8cf7a; }
+  .ah { --ah-q-poor: #6b6b6b; --ah-q-common: var(--color-fg); --ah-q-uncommon: #1a8a00; --ah-q-rare: #0062c4; --ah-q-epic: #8a2be2; --ah-q-legendary: #c25e00; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ah { --ah-q-poor: #9d9d9d; --ah-q-uncommon: #1eff00; --ah-q-rare: #3d9bff; --ah-q-epic: #b56cf0; --ah-q-legendary: #ff8000; } }
+  :root[data-theme="dark"] .ah { --ah-q-poor: #9d9d9d; --ah-q-uncommon: #1eff00; --ah-q-rare: #3d9bff; --ah-q-epic: #b56cf0; --ah-q-legendary: #ff8000; }
+  .ah-q-poor { color: var(--ah-q-poor); } .ah-q-common { color: var(--ah-q-common); } .ah-q-uncommon { color: var(--ah-q-uncommon); }
+  .ah-q-rare { color: var(--ah-q-rare); } .ah-q-epic { color: var(--ah-q-epic); } .ah-q-legendary { color: var(--ah-q-legendary); }
+  .ah-cd { color: var(--color-warn); margin-left: 6px; vertical-align: 1px; }
+  .ah-controls .ah-check { display: inline-flex; align-items: center; gap: 6px; color: var(--color-fg); cursor: pointer; }
+
+  /* Section header with a period picker */
+  .ah-sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cds-gap-sm); }
+  .ah-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border-line); border-radius: 999px; background-color: var(--color-bg); overflow-x: auto; scrollbar-width: none; max-width: 100%; box-sizing: border-box; }
+  .ah-seg::-webkit-scrollbar { display: none; }
+  .ah-seg button { font: inherit; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); background-color: transparent; border: 0; border-radius: 999px; padding: 6px 12px; margin: 0; cursor: pointer; white-space: nowrap; }
+  .ah-seg button:hover { color: var(--color-fg); background-color: color-mix(in srgb, var(--color-fg) 7%, transparent); }
+  .ah-seg button[aria-pressed="true"] { color: var(--color-bg); background-color: var(--color-fg); }
+  .ah-seg button:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+
+  /* Panels and section cards */
+  .ah-panel { gap: var(--cds-gap-lg); }
+  .ah-panel-intro { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--cds-pad-xs); }
+  .ah-panel-intro h2 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); }
+  .ah-panel-intro p { color: var(--color-fg-muted); }
+  .ah-section { background-color: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--ah-r); padding: var(--cds-pad-lg); }
+  .ah-section > h2 { font-size: var(--cds-font-size-heading); }
+  .ah-section .ah-prof { background-color: var(--color-bg); }
+  .ah-tile { border-radius: var(--ah-r); gap: var(--cds-gap-sm); position: relative; overflow: hidden; }
+  .ah-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background-color: var(--color-ok); opacity: 0.7; }
+  .ah-tile-label { text-transform: uppercase; letter-spacing: 0.06em; font-weight: var(--cds-font-weight-medium); }
+  .ah-tile-value { font-size: clamp(1.8rem, 3.5vw, 2.4rem); }
+
+  /* Tables */
+  .ah-tablewrap { border: 1px solid var(--ah-line); border-radius: var(--cds-radius); background-color: var(--color-bg); }
+  .ah th { font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 12px; background-color: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); border-bottom: 1px solid var(--ah-line); }
+  .ah td { padding: 9px 12px; border-bottom: 1px solid var(--ah-line); }
+  .ah tbody tr:last-child td { border-bottom: 0; }
+  .ah tbody tr:hover td { background-color: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+  .ah td.name { font-weight: var(--cds-font-weight-medium); }
+  .ah-input, .ah .dash-select { border-radius: 999px; }
+  .ah-input { padding: 8px 14px; }
+  .ah details { padding: var(--cds-pad-md) var(--cds-pad-lg); border: 1px dashed var(--color-border-line); border-radius: var(--ah-r); }
+  @media (max-width: 520px) {
+    .ah-head { padding: var(--cds-pad-lg) var(--cds-pad-md); }
+    .ah-section { padding: var(--cds-pad-md); }
+    .ah-tab { padding: 8px 12px; }
+  }
+  @media print { .ah-tabbar { display: none; } .ah-section, .ah-head { break-inside: avoid; } }
+</style>
+
+<div class="ah">
+  <header class="ah-head" id="top">
+    <span class="ah-eyebrow">WoW Forever · PvP · Horde Auction House</span>
+    <h1 class="ah-title"><span class="ah-crest" aria-hidden="true"></span>Horde AH Market</h1>
+    <p class="ah-sub">PvP Horde Auction House, hourly snapshots: <span data-draw="snaps" data-source="summary" data-field="snapshots" data-row="0">—</span> snapshots from <span data-draw="first" data-source="summary" data-field="first" data-row="0">—</span> to <span data-draw="last" data-source="summary" data-field="last" data-row="0">—</span> ET. Prices in gold. Hover any underlined item for its details.</p>
+  </header>
+
+  <div class="ah-tabbar">
+  <nav class="ah-tabs" role="tablist" aria-label="Dashboard sections">
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-overview" data-tab="overview" aria-controls="tab-overview" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Overview</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-timing" data-tab="timing" aria-controls="tab-timing" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Buy &amp; sell timing</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-deals" data-tab="deals" aria-controls="tab-deals" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Deals</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-professions" data-tab="professions" aria-controls="tab-professions" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Professions</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-items" data-tab="items" aria-controls="tab-items" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Items</span></button>
+  </nav>
+  <div class="ah-liq">
+    <label for="min-sold">Hide items that sell</label>
+    <select id="min-sold" class="dash-select">
+      <option value="0">Show all items</option>
+      <option value="1">under 1 an hour</option>
+      <option value="5">under 5 an hour</option>
+      <option value="10">under 10 an hour</option>
+      <option value="25">under 25 an hour</option>
+      <option value="50">under 50 an hour</option>
+    </select>
+  </div>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-overview" aria-labelledby="tabbtn-overview">
+    <header class="ah-panel-intro"><h2>Market overview</h2><p>The headline numbers, where prices are heading, and the biggest movers.</p></header>
+    <section class="ah-tiles" id="headline">
+      <div class="ah-tile" id="tile-gold">
+        <span class="ah-tile-label">Gold traded per hour, latest day</span>
+        <span class="ah-tile-value" data-draw="gold-last" data-source="kpi" data-field="gold_last" data-row="0">—</span>
+        <span class="ah-tile-note"><span data-draw="gold-chg" data-source="kpi" data-field="gold_chg_pct" data-row="0">—</span> vs first full day</span>
+      </div>
+      <div class="ah-tile" id="tile-tg">
+        <span class="ah-tile-label">Trade goods price index</span>
+        <span class="ah-tile-value" data-draw="tg" data-source="kpi" data-field="tg_index" data-row="0">—</span>
+        <span class="ah-tile-note">Nov 14 = 100. Consumables <span data-draw="cons" data-source="kpi" data-field="consumable_index" data-row="0">—</span></span>
+      </div>
+      <div class="ah-tile" id="tile-buy">
+        <span class="ah-tile-label">Cheapest hour to buy (ET)</span>
+        <span class="ah-tile-value" data-draw="buy" data-source="kpi" data-field="buy_hour" data-row="0">—</span>
+        <span class="ah-tile-note">Most stock listed, lowest prices</span>
+      </div>
+      <div class="ah-tile" id="tile-sell">
+        <span class="ah-tile-label">Highest-price hour to sell (ET)</span>
+        <span class="ah-tile-value" data-draw="sell" data-source="kpi" data-field="sell_hour" data-row="0">—</span>
+        <span class="ah-tile-note"><span data-draw="premium" data-source="kpi" data-field="sell_premium_pct" data-row="0">—</span> above the cheapest hour. Most buyers at <span data-draw="dem-hour" data-source="kpi" data-field="demand_hour" data-row="0">—</span></span>
+      </div>
+    </section>
+
+    <section class="ah-section" id="trends">
+      <h2>Prices are falling while trade grows</h2>
+      <div class="ah-grid2">
+        <div class="ah-card" id="cat-index">
+          <h3>Price index by category (Nov 14 = 100)</h3>
+          <div class="ah-chart" data-draw="cat-index" data-source="category_index"></div>
+        </div>
+        <div class="ah-card" id="daily-gold">
+          <h3>Gold changing hands per hour, daily average</h3>
+          <div class="ah-chart" data-draw="daily-gold" data-source="daily_market"></div>
+        </div>
+      </div>
+      <p class="ah-note">Supply is outpacing demand: for nearly every item, about 1.2 to 1.3 units are listed for every unit that leaves the AH. Holding trade goods has lost value so far.</p>
+    </section>
+
+    <section class="ah-section" id="movers">
+      <div class="ah-sechead">
+        <h2>Biggest price moves</h2>
+        <div class="ah-seg" id="mv-period" role="group" aria-label="Time period">
+          <button type="button" data-period="daily">Daily</button>
+          <button type="button" data-period="weekly">Weekly</button>
+          <button type="button" data-period="monthly">Monthly</button>
+          <button type="button" data-period="quarterly">Quarterly</button>
+          <button type="button" data-period="yearly">Yearly</button>
+        </div>
+      </div>
+      <p class="ah-note">Median market price over the last 24 hours compared with the 24 hours ending <span data-draw="mv-since">—</span>, for items with steady volume and a price of at least 50 silver.</p>
+      <div class="ah-grid2">
+        <div class="ah-card" id="risers">
+          <h3>Risers</h3>
+          <div class="ah-tablewrap">
+            <table data-source="movers" data-row-key="key">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="early_g">Was</th><th class="r" data-field="late_g">Now</th><th class="r" data-field="change_pct">Change</th></tr></thead>
+              <tbody data-draw="risers"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ah-card" id="fallers">
+          <h3>Fallers</h3>
+          <div class="ah-tablewrap">
+            <table data-source="movers" data-row-key="key">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="early_g">Was</th><th class="r" data-field="late_g">Now</th><th class="r" data-field="change_pct">Change</th></tr></thead>
+              <tbody data-draw="fallers"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-timing" aria-labelledby="tabbtn-timing" hidden>
+    <header class="ah-panel-intro"><h2>Buy &amp; sell timing</h2><p>Look up the best hour to sell any item, and see when the whole market is cheapest and dearest.</p></header>
+    <section class="ah-section" id="sell-time">
+      <h2>Best time to buy and sell any item</h2>
+      <p class="ah-note">Search for an item to see its usual price at each hour of the day (ET), compared with its own price over the surrounding 24 hours. Buy at its cheapest hour and sell at its dearest; Sell vs buy is how much more the dearest hour pays than the cheapest. Pattern says whether the same hours win on odd and even days alike: Reliable means they do, Loose means only partly, No clear pattern means the best hour is mostly luck, and Any time means the price moves less than 3% over the day.</p>
+      <div class="ah-controls">
+        <label for="st-search">Item</label>
+        <input id="st-search" class="ah-input" type="search" placeholder="e.g. Wool Cloth" autocomplete="off" aria-label="Search items">
+      </div>
+      <div class="ah-card" id="st-detail">
+        <h3 data-draw="st-name">—</h3>
+      <p class="ah-st-sum">Buy around <b class="ah-buy" data-draw="st-buy">—</b> and sell around <b class="ah-sell" data-draw="st-sell">—</b> ET. The sell hour pays <b data-draw="st-gain">—</b> more. Pattern: <b data-draw="st-pat">—</b>.</p>
+        <div class="ah-chart" data-draw="st-chart" data-source="sell_timing"></div>
+      </div>
+      <p class="ah-note">Showing <span data-draw="st-shown">—</span> of <span data-draw="st-total">—</span> matching items, most gold traded first. Click a row to chart it.</p>
+      <div class="ah-tablewrap">
+        <table data-source="sell_timing" data-row-key="item">
+          <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="sold_per_hr">Sold/hr</th><th class="r" data-field="worst_hour">Best time to buy (ET)</th><th class="r" data-field="best_hour">Best time to sell (ET)</th><th class="r" data-field="gain_pct">Sell vs buy</th><th data-field="pattern">Pattern</th></tr></thead>
+          <tbody data-draw="sell-timing"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="ah-section" id="hours">
+      <h2>When to buy and sell</h2>
+      <p class="ah-note">Each item's price is compared with its own 24-hour median, then averaged across about 4,400 actively traded items. Buyers is units that vanished from the AH in that hour, compared with an average hour.</p>
+      <div class="ah-grid2">
+        <div class="ah-card" id="hour-price">
+          <h3>Price premium by hour of day (ET)</h3>
+          <div class="ah-chart" data-draw="hour-price" data-source="hourly"></div>
+        </div>
+        <div class="ah-card" id="hour-demand">
+          <h3>Buyers and stock listed by hour, vs average hour</h3>
+          <div class="ah-chart" data-draw="hour-demand" data-source="hourly"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ah-section" id="swings">
+      <h2>Daily price cycles</h2>
+      <p class="ah-note">Items whose price rises and falls in the same pattern every day. Buy at the cheap hour and relist at the dear one, any day. Daily swing is how far the price routinely moves within a day: its 90th-percentile price over its 10th, after removing the longer trend.</p>
+      <div class="ah-tablewrap">
+        <table data-source="swings" data-row-key="item">
+          <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="swing_pct">Daily swing</th><th class="r" data-field="cheapest_hour">Cheapest (ET)</th><th class="r" data-field="dearest_hour">Dearest (ET)</th><th class="r" data-field="sold_per_hr">Sold/hr</th></tr></thead>
+          <tbody data-draw="swings"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-deals" aria-labelledby="tabbtn-deals" hidden>
+    <header class="ah-panel-intro"><h2>Deals</h2><p>Items that often get listed cheap, and prices that just moved sharply.</p></header>
+    <section class="ah-section" id="underpriced">
+      <h2>Often underpriced</h2>
+      <p class="ah-note">Items that regularly get listed at least 25% under their usual price, from two weeks of hourly snapshots. Use it as a watchlist: check these on the AH around the hour cheap listings usually appear, buy any that are well under the usual price, and relist near the usual price. Usual price is the 7-day median; profit is the typical gain per item after the 5% AH cut.</p>
+      <div class="ah-tablewrap">
+        <table data-source="underpriced" data-row-key="item">
+          <thead><tr><th data-field="item">Item</th><th class="r" data-field="usual_g">Usual price</th><th class="r" data-field="typical_discount_pct">Typical discount</th><th class="r" data-field="per_day">Cheap listings per day</th><th class="r" data-field="cheap_hour">Cheap listings usually appear</th><th class="r" data-field="sell_hour">Best time to relist</th><th class="r" data-field="profit_each_g">Typical profit</th></tr></thead>
+          <tbody data-draw="underpriced"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="ah-section" id="alerts">
+      <h2>Price alerts</h2>
+      <p class="ah-note">Items with steady volume whose median price over the last 6 hours is at least 20% away from the 7 days before.</p>
+      <div class="ah-grid2">
+        <div class="ah-card" id="alerts-down">
+          <h3>Dropping</h3>
+          <div class="ah-tablewrap">
+            <table data-source="alerts" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="usual_g">Was</th><th class="r" data-field="now_g">Now</th><th class="r" data-field="change_pct">Change</th></tr></thead>
+              <tbody data-draw="alerts-down"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ah-card" id="alerts-up">
+          <h3>Rising</h3>
+          <div class="ah-tablewrap">
+            <table data-source="alerts" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="usual_g">Was</th><th class="r" data-field="now_g">Now</th><th class="r" data-field="change_pct">Change</th></tr></thead>
+              <tbody data-draw="alerts-up"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-professions" aria-labelledby="tabbtn-professions" hidden>
+    <header class="ah-panel-intro"><h2>Professions</h2><p>What to gather, craft and buy for your professions, and which crafts make money.</p></header>
+    <section class="ah-section" id="professions">
+      <h2>What to gather, craft and buy for your professions</h2>
+      <p class="ah-note">Pick a character's two professions. Each gets three lists: raw materials worth gathering, crafted items that turn a profit, and patterns worth buying. Prices are the last 72 hours on the Horde AH; profits and raw values are after the 5% AH cut. Recipes come from Blizzard's Forever recipe book.</p>
+      <div class="ah-controls">
+        <label for="prof-1">First profession</label>
+        <select id="prof-1" class="dash-select">
+          <option value="">Choose a profession</option>
+          <optgroup label="Primary">
+            <option>Alchemy</option><option>Blacksmithing</option><option>Enchanting</option><option>Engineering</option>
+            <option>Herbalism</option><option>Leatherworking</option><option>Mining</option><option>Skinning</option><option>Tailoring</option>
+          </optgroup>
+          <optgroup label="Secondary">
+            <option>Cooking</option><option>First Aid</option><option>Fishing</option>
+          </optgroup>
+        </select>
+        <label for="prof-2">Second profession</label>
+        <select id="prof-2" class="dash-select">
+          <option value="">Choose a profession</option>
+          <optgroup label="Primary">
+            <option>Alchemy</option><option>Blacksmithing</option><option>Enchanting</option><option>Engineering</option>
+            <option>Herbalism</option><option>Leatherworking</option><option>Mining</option><option>Skinning</option><option>Tailoring</option>
+          </optgroup>
+          <optgroup label="Secondary">
+            <option>Cooking</option><option>First Aid</option><option>Fishing</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="ah-grid2">
+        <div class="ah-card ah-prof" id="prof-card-1">
+          <h3 data-draw="prof-1-name">—</h3>
+          <h4>Raw materials to gather and sell</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_raw" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="sold_per_hr">Sold/hr</th><th class="r" data-field="gold_per_day">Gold/day</th><th class="r" data-field="change_7d_pct">7 days</th></tr></thead>
+              <tbody data-draw="prof-1-raw"></tbody>
+            </table>
+          </div>
+          <h4>Crafted items</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_crafts" data-row-key="recipe">
+              <thead><tr><th data-field="recipe">Recipe</th><th class="r" data-field="cost_g">Materials</th><th class="r" data-field="sell_g">Sells for</th><th class="r" data-field="profit_g">Profit</th><th class="r" data-field="sold_per_hr">Sold/hr</th></tr></thead>
+              <tbody data-draw="prof-1-crafts"></tbody>
+            </table>
+          </div>
+          <h4>Patterns and recipes</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_patterns" data-row-key="pattern">
+              <thead><tr><th data-field="pattern">Pattern</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="craft_profit_g">Profit per craft</th><th class="r" data-field="product_sold_per_hr">Product sold/hr</th><th class="r" data-field="crafts_to_pay_back">Pays back in</th></tr></thead>
+              <tbody data-draw="prof-1-patterns"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ah-card ah-prof" id="prof-card-2">
+          <h3 data-draw="prof-2-name">—</h3>
+          <h4>Raw materials to gather and sell</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_raw" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="sold_per_hr">Sold/hr</th><th class="r" data-field="gold_per_day">Gold/day</th><th class="r" data-field="change_7d_pct">7 days</th></tr></thead>
+              <tbody data-draw="prof-2-raw"></tbody>
+            </table>
+          </div>
+          <h4>Crafted items</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_crafts" data-row-key="recipe">
+              <thead><tr><th data-field="recipe">Recipe</th><th class="r" data-field="cost_g">Materials</th><th class="r" data-field="sell_g">Sells for</th><th class="r" data-field="profit_g">Profit</th><th class="r" data-field="sold_per_hr">Sold/hr</th></tr></thead>
+              <tbody data-draw="prof-2-crafts"></tbody>
+            </table>
+          </div>
+          <h4>Patterns and recipes</h4>
+          <div class="ah-tablewrap">
+            <table data-source="prof_patterns" data-row-key="pattern">
+              <thead><tr><th data-field="pattern">Pattern</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="craft_profit_g">Profit per craft</th><th class="r" data-field="product_sold_per_hr">Product sold/hr</th><th class="r" data-field="crafts_to_pay_back">Pays back in</th></tr></thead>
+              <tbody data-draw="prof-2-patterns"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="ah-card" id="raw-or-crafted">
+        <h3>Raw or crafted?</h3>
+        <p class="ah-note">Materials your professions gather or collect, set against the most each one is worth when your professions craft it into something that sells. Worth per unit is the craft's sale price after the cut, minus the other materials, divided by how many of this material the recipe uses.</p>
+        <div class="ah-tablewrap">
+          <table data-source="prof_uses" data-row-key="item,use_profession">
+            <thead><tr><th data-field="item">Material</th><th class="r" data-field="raw_net_g">Sold raw</th><th data-field="recipe">Best craft</th><th class="r" data-field="per_unit_crafted_g">Worth per unit crafted</th><th data-field="best">Verdict</th></tr></thead>
+            <tbody data-draw="prof-uses"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="ah-section" id="arbitrage">
+      <h2>Buy, craft, sell</h2>
+      <p class="ah-note">What every recipe makes or loses when you buy every material on the AH, craft it, and sell what you made. Crafts that lose money are hidden unless you tick the box. Enchanting essence conversions (3 lesser into 1 greater, and back) are included under Enchanting. Materials cost what they've sold for over the last 72 hours (median), or the vendor price for vendor-only materials such as thread and vials. Profit is the product's 72-hour median price after the 5% AH cut, minus the materials. Sold/hr is how fast the product sells. Crafts marked cooldown can only be made every few days. Recipes are the Classic versions and haven't been checked against Forever.</p>
+      <div class="ah-controls">
+        <label for="arb-prof">Profession</label>
+        <select id="arb-prof" class="dash-select">
+          <option value="">All professions</option>
+          <option>Alchemy</option><option>Blacksmithing</option><option>Cooking</option><option>Enchanting</option><option>Engineering</option>
+          <option>First Aid</option><option>Leatherworking</option><option>Mining</option><option>Tailoring</option>
+        </select>
+        <label for="arb-sort">Sort by</label>
+        <select id="arb-sort" class="dash-select">
+          <option value="profit_g">Profit per craft</option>
+          <option value="margin_pct">Margin</option>
+          <option value="sold_per_hr">Product sold per hour</option>
+          <option value="loss">Biggest loss</option>
+        </select>
+        <label class="ah-check"><input type="checkbox" id="arb-loss"> Show crafts that lose money</label>
+      </div>
+      <p class="ah-note">Showing <span data-draw="arb-shown">—</span> of <span data-draw="arb-total">—</span> recipes.</p>
+      <div class="ah-tablewrap">
+        <table data-source="arbitrage" data-row-key="key">
+          <thead><tr><th data-field="recipe">Recipe and materials</th><th data-field="profession">Profession</th><th class="r" data-field="cost_g">Materials</th><th class="r" data-field="sell_g">Sells for</th><th class="r" data-field="profit_g">Profit</th><th class="r" data-field="margin_pct">Margin</th><th class="r" data-field="sold_per_hr">Sold/hr</th></tr></thead>
+          <tbody data-draw="arbitrage"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-items" aria-labelledby="tabbtn-items" hidden>
+    <header class="ah-panel-intro"><h2>Items</h2><p>Price history for the busiest items, and what sells fastest.</p></header>
+    <section class="ah-section" id="lookup">
+      <h2>Item price history</h2>
+      <div class="ah-controls">
+        <label for="item-pick">Item</label>
+        <select id="item-pick" class="dash-select" data-draw="item-pick" data-source="item_history" aria-label="Item"></select>
+      </div>
+      <p class="ah-note">The 300 items that move the most gold, in 6-hour steps (ET).</p>
+      <div class="ah-grid2">
+        <div class="ah-card" id="item-price">
+          <h3>Market price</h3>
+          <div class="ah-chart" data-draw="item-chart" data-source="item_history"></div>
+        </div>
+        <div class="ah-card" id="item-stock">
+          <h3>Units listed</h3>
+          <div class="ah-chart" data-draw="item-listed" data-source="item_history"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ah-section" id="sellers">
+      <h2>Fast sellers</h2>
+      <div class="ah-grid2">
+        <div class="ah-card" id="fast-gold">
+          <h3>Most gold moved per day</h3>
+          <div class="ah-tablewrap">
+            <table data-source="fast_gold" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="vanished_per_hr">Sold/hr</th><th class="r" data-field="gold_per_day">Gold/day</th></tr></thead>
+              <tbody data-draw="fast-gold"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ah-card" id="fast-turn">
+          <h3>Highest turnover (share of stock that clears per hour)</h3>
+          <div class="ah-tablewrap">
+            <table data-source="fast_turnover" data-row-key="item">
+              <thead><tr><th data-field="item">Item</th><th class="r" data-field="price_g">Price</th><th class="r" data-field="listed">Listed</th><th class="r" data-field="turnover_pct_hr">Turnover</th></tr></thead>
+              <tbody data-draw="fast-turn"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <details id="notes">
+    <summary>How these numbers are worked out</summary>
+    <ul>
+      <li>"Sold" counts auctions that disappeared between hourly snapshots while not close to expiring. That includes cancelled and reposted auctions as well as real sales, so treat sales figures as an upper bound.</li>
+      <li>About 40 troll or gold-laundering items are left out: grey and white gear listed for tens of gold or more, rarely listed items priced far above their vendor value, and anything with a median price over 3,000g (one listing sat at over 2 million gold).</li>
+      <li>Gold moved per day is units sold per hour, times the item's median market price, times 24.</li>
+      <li>Market price is the average of the cheapest 15% of units listed.</li>
+      <li>The collector missed 14 hourly snapshots: 13 overnight Nov 24 to 25 while the network was down, and one when Blizzard published late. Sold counts from the first snapshot after a gap of more than 90 minutes are dropped, because they lump several hours together. Days with fewer than 18 usable snapshots are left off the daily chart.</li>
+      <li>About two weeks of data: weekday patterns aren't reliable yet.</li>
+      <li>"Hide items that sell" at the top applies to every table: it leaves out items (for crafts, the crafted product) selling fewer than that many units an hour over the last week. Charts of the whole market aren't filtered.</li>
+    </ul>
+  </details>
+  <div class="ah-tip" id="ah-tip" role="tooltip" hidden><div data-draw="item-tip" data-source="item_info"></div></div>
+</div>
+
+<script>
+  dash.calc('kpi', {
+    inputs: ['daily_market', 'category_index', 'hourly'],
+    title: 'Headline figures',
+    description: 'Latest full day against the first full day, the latest category index, and the hours with the lowest price, highest price and most buyers.',
+    fn: (daily, categories, hourly) => {
+      const lbl = (h) => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+      const d = [...daily].sort((a, b) => (a.day < b.day ? -1 : 1));
+      const c = [...categories].sort((a, b) => (a.day < b.day ? -1 : 1));
+      if (!d.length || !c.length || !hourly.length) return [];
+      const first = d[0], last = d[d.length - 1], lc = c[c.length - 1];
+      const pick = (k, dir) => hourly.reduce((m, r) => (dir * r[k] > dir * m[k] ? r : m));
+      const lo = pick('price_pct', -1), hi = pick('price_pct', 1), dem = pick('demand_pct', 1);
+      return [{
+        gold_first: first.traded_gold_per_hr,
+        gold_last: last.traded_gold_per_hr,
+        gold_chg_pct: (last.traded_gold_per_hr / first.traded_gold_per_hr - 1) * 100,
+        tg_index: lc['Trade Goods'],
+        consumable_index: lc['Consumable'],
+        buy_hour: lbl(lo.hour),
+        sell_hour: lbl(hi.hour),
+        demand_hour: lbl(dem.hour),
+        sell_premium_pct: hi.price_pct - lo.price_pct,
+      }];
+    },
+  });
+</script>
+
+<script>
+  window.AH = (() => {
+    const hourLbl = (h) => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+    const parseDay = d3.utcParse('%Y-%m-%d');
+    const dayFmt = d3.utcFormat('%b %-d');
+    const g = (v, p) => (v == null ? '—' : d3.format(',.' + (p ?? 2) + 'f')(v));
+    const signed = (v, p) => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format(',.' + (p ?? 0) + 'f')(Math.abs(v)));
+
+    // Shared status handling. Returns rows, or null after drawing the state.
+    function rowsOr(el, id, placeholder) {
+      const d = dash.data(id);
+      if (d.status === 'loading') { el.classList.add('dash-skeleton'); return null; }
+      el.classList.remove('dash-skeleton');
+      if (d.status !== 'ok') {
+        if (d.status === 'error' || d.status === 'missing') placeholder(el, "Couldn't load this data.");
+        else placeholder(el, '—');
+        return null;
+      }
+      return d.data;
+    }
+    const chartMsg = (el, msg) => { const p = document.createElement('p'); p.className = 'ah-note'; p.textContent = msg; el.replaceChildren(p); };
+    const textMsg = (el, msg) => { el.textContent = msg === '—' ? '—' : '—'; };
+    const tableMsg = (cols) => (el, msg) => {
+      const tr = document.createElement('tr'); const td = document.createElement('td');
+      td.colSpan = cols; td.textContent = msg; tr.appendChild(td); el.replaceChildren(tr);
+    };
+
+    function kpi(el, field, fmt) {
+      const rows = rowsOr(el, 'kpi', textMsg);
+      if (!rows) return;
+      const v = rows[0] ? rows[0][field] : null;
+      el.textContent = v == null ? '—' : fmt(v);
+      return v;
+    }
+
+    // Generic chart: band (bars) or linear/time x, one or more series.
+    function chart(el, cfg) {
+      el.replaceChildren();
+      const rows = cfg.rows;
+      const W = Math.max(260, el.clientWidth || 600);
+      if (cfg.legend) {
+        const lg = document.createElement('div'); lg.className = 'ah-legend';
+        cfg.legend.forEach((s) => {
+          const sp = document.createElement('span'); const i = document.createElement('i');
+          i.style.background = s.color; sp.append(i, document.createTextNode(s.label)); lg.appendChild(sp);
+        });
+        el.appendChild(lg);
+      }
+      const H = cfg.height || 220, bottom = 24, top = 8;
+      const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', H)
+        .attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', cfg.label);
+      const vals = [];
+      cfg.series.forEach((s) => rows.forEach((r) => { const v = r[s.key]; if (v != null && isFinite(v)) vals.push(+v); }));
+      let lo = d3.min(vals), hi = d3.max(vals);
+      if (cfg.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+      const pad = (hi - lo) * 0.06 || 1;
+      const y = d3.scaleLinear().domain([cfg.zero && lo === 0 ? 0 : lo - pad, hi + pad]).nice(5).range([H - bottom, top]);
+      const yAxis = d3.axisLeft(y).ticks(5).tickFormat(cfg.yFmt).tickSize(0);
+      const tmp = svg.append('g').call(yAxis);
+      tmp.selectAll('text').attr('class', 'ah-tick');
+      const left = Math.ceil(tmp.node().getBBox().width) + 10;
+      tmp.remove();
+      const right = 10;
+      const keys = rows.map(cfg.x);
+      let x, xPos, bw = 0;
+      if (cfg.band) { x = d3.scaleBand().domain(keys).range([left, W - right]).padding(0.18); bw = x.bandwidth(); xPos = (k) => x(k) + bw / 2; }
+      else { x = d3.scaleUtc().domain(d3.extent(keys)).range([left, W - right]); xPos = (k) => x(k); }
+
+      svg.append('g').selectAll('line').data(y.ticks(5)).join('line')
+        .attr('x1', left).attr('x2', W - right).attr('y1', (d) => y(d)).attr('y2', (d) => y(d))
+        .style('stroke', 'var(--cds-chart-grid)');
+      if (y.domain()[0] < 0 && y.domain()[1] > 0) {
+        svg.append('line').attr('x1', left).attr('x2', W - right).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)');
+      }
+      svg.append('g').attr('transform', `translate(${left - 6},0)`).call(yAxis)
+        .call((a) => { a.select('.domain').remove(); a.selectAll('text').attr('class', 'ah-tick'); });
+      const ticks = cfg.xTicks(keys, W);
+      svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'ah-tick')
+        .attr('x', (k) => xPos(k)).attr('y', H - 6).attr('text-anchor', 'middle').text(cfg.xFmt);
+
+      const base = y(Math.max(0, y.domain()[0]));
+      cfg.series.forEach((s) => {
+        const pts = rows.filter((r) => r[s.key] != null);
+        if (s.type === 'bar') {
+          svg.append('g').selectAll('rect').data(pts).join('rect')
+            .attr('x', (r) => x(cfg.x(r))).attr('width', bw)
+            .attr('y', (r) => Math.min(y(r[s.key]), base)).attr('height', (r) => Math.abs(y(r[s.key]) - base))
+            .attr('rx', 1.5).style('fill', (r) => (s.colorOf ? s.colorOf(r) : s.color));
+        } else {
+          svg.append('path').datum(pts)
+            .attr('d', d3.line().x((r) => xPos(cfg.x(r))).y((r) => y(r[s.key])))
+            .style('fill', 'none').style('stroke', s.color).style('stroke-width', 2);
+          const end = pts[pts.length - 1];
+          if (end) svg.append('circle').attr('cx', xPos(cfg.x(end))).attr('cy', y(end[s.key])).attr('r', 3).style('fill', s.color);
+        }
+      });
+
+      // Tooltip
+      const tip = document.createElement('div'); tip.className = 'ah-tip'; tip.hidden = true; el.appendChild(tip);
+      const rule = svg.append('line').attr('y1', top).attr('y2', H - bottom).style('stroke', 'var(--cds-chart-reference)').style('opacity', 0);
+      svg.append('rect').attr('x', left).attr('y', 0).attr('width', W - right - left).attr('height', H - bottom)
+        .style('fill', 'transparent')
+        .on('pointermove', (ev) => {
+          const [mx] = d3.pointer(ev);
+          let best = rows[0], bd = Infinity;
+          rows.forEach((r) => { const dd = Math.abs(xPos(cfg.x(r)) - mx); if (dd < bd) { bd = dd; best = r; } });
+          const px = xPos(cfg.x(best));
+          rule.attr('x1', px).attr('x2', px).style('opacity', 1);
+          const b = document.createElement('b'); b.textContent = cfg.tipTitle(best);
+          const lines = cfg.series.map((s) => { const dv = document.createElement('div'); dv.textContent = `${s.label}: ${cfg.yTip(best[s.key])}`; return dv; });
+          tip.replaceChildren(b, ...lines);
+          tip.hidden = false;
+          const scale = el.clientWidth / W;
+          const tw = tip.offsetWidth;
+          let lx = px * scale + 10;
+          if (lx + tw > el.clientWidth) lx = px * scale - tw - 10;
+          tip.style.left = Math.max(0, lx) + 'px';
+          tip.style.top = (el.querySelector('.ah-legend')?.offsetHeight || 0) + 4 + 'px';
+        })
+        .on('pointerleave', () => { tip.hidden = true; rule.style('opacity', 0); });
+    }
+
+    const REF_KEYS = ['item', 'product', 'pattern'];
+    // Item names get a hover card: the name goes in data-item, and the card script does the rest.
+    function ref(el, name) { el.dataset.item = name; el.classList.add('ah-ref'); return el; }
+    function table(el, id, rows, cols) {
+      el.replaceChildren(...rows.map((r) => {
+        const tr = document.createElement('tr');
+        cols.forEach((c) => {
+          const td = document.createElement('td');
+          td.textContent = c.fmt ? c.fmt(r[c.key]) : r[c.key];
+          if (c.cls) td.className = typeof c.cls === 'function' ? c.cls(r) : c.cls;
+          if (REF_KEYS.includes(c.key) && r[c.key]) ref(td, r[c.key]);
+          tr.appendChild(td);
+        });
+        return tr;
+      }));
+    }
+
+    // Global "hide slow sellers" filter: a per-viewer minimum of units sold per hour.
+    const MIN_KEY = 'ah-min-sold', MIN_OPTS = [0, 1, 5, 10, 25, 50];
+    function minSold() {
+      if (window.AHmin == null) {
+        let v = null;
+        try { v = localStorage.getItem(MIN_KEY); } catch (e) { v = null; }
+        window.AHmin = v != null && MIN_OPTS.includes(Number(v)) ? Number(v) : 10;
+      }
+      return window.AHmin;
+    }
+    function setMinSold(v) {
+      window.AHmin = Number(v) || 0;
+      try { localStorage.setItem(MIN_KEY, String(window.AHmin)); } catch (e) { /* per-viewer convenience only */ }
+    }
+    const liquid = (rows, field) => { const m = minSold(); return m > 0 ? rows.filter((r) => (r[field] || 0) >= m) : rows; };
+    const filterMsg = () => 'Nothing here sells ' + minSold() + ' or more an hour. Lower "Hide items that sell" at the top to see more.';
+    // Filter sorted rows, keep the first n, or write a message and return null.
+    function cut(el, cols, rows, field, n, emptyText) {
+      const kept = liquid(rows, field);
+      if (!kept.length) { tableMsg(cols)(el, rows.length && minSold() > 0 ? filterMsg() : emptyText); return null; }
+      return n ? kept.slice(0, n) : kept;
+    }
+
+    return { hourLbl, parseDay, dayFmt, g, signed, rowsOr, chartMsg, textMsg, tableMsg, kpi, chart, table, ref, minSold, setMinSold, liquid, filterMsg, cut };
+  })();
+</script>
+
+<script>
+  const A = window.AH;
+
+  // Header line
+  dash.draw('snaps', (el) => { const r = A.rowsOr(el, 'summary', A.textMsg); if (r) el.textContent = d3.format(',')(r[0].snapshots); });
+  const when = (s) => { const d = d3.utcParse('%Y-%m-%d %H:%M')(s); return d ? d3.utcFormat('%b %-d, %-I:%M%p')(d).replace('AM', 'am').replace('PM', 'pm') : s; };
+  dash.draw('first', (el) => { const r = A.rowsOr(el, 'summary', A.textMsg); if (r) el.textContent = when(r[0].first); });
+  dash.draw('last', (el) => { const r = A.rowsOr(el, 'summary', A.textMsg); if (r) el.textContent = when(r[0].last); });
+
+  // Headline figures
+  const pct = (v) => A.signed(v, 0) + '%';
+  dash.draw('gold-last', (el) => A.kpi(el, 'gold_last', (v) => d3.format(',.0f')(v) + 'g'));
+  dash.draw('gold-chg', (el) => {
+    const v = A.kpi(el, 'gold_chg_pct', pct);
+    el.className = v == null ? '' : v >= 0 ? 'ah-good' : 'ah-bad';
+  });
+  dash.draw('tg', (el) => A.kpi(el, 'tg_index', (v) => d3.format('.0f')(v)));
+  dash.draw('cons', (el) => A.kpi(el, 'consumable_index', (v) => d3.format('.0f')(v)));
+  dash.draw('buy', (el) => A.kpi(el, 'buy_hour', (v) => v));
+  dash.draw('sell', (el) => A.kpi(el, 'sell_hour', (v) => v));
+  dash.draw('premium', (el) => A.kpi(el, 'sell_premium_pct', (v) => d3.format('.1f')(v) + '%'));
+  dash.draw('dem-hour', (el) => A.kpi(el, 'demand_hour', (v) => v));
+
+  // Hour charts
+  const hourTicks = (keys, W) => keys.filter((h) => h % (W < 420 ? 6 : 3) === 0);
+  dash.draw('hour-price', (el) => {
+    const rows = A.rowsOr(el, 'hourly', A.chartMsg);
+    if (!rows) return;
+    const sorted = [...rows].sort((a, b) => a.price_pct - b.price_pct);
+    const cheap = new Set(sorted.slice(0, 4).map((r) => r.hour));
+    const dear = new Set(sorted.slice(-4).map((r) => r.hour));
+    const c = dash.colors;
+    A.chart(el, {
+      rows: [...rows].sort((a, b) => a.hour - b.hour), band: true, zero: true, x: (r) => r.hour,
+      label: 'Price premium by hour of day: lowest overnight, highest in the afternoon',
+      legend: [{ label: 'Cheapest 4 hours', color: c[0] }, { label: 'Priciest 4 hours', color: c[1] }, { label: 'Other hours', color: 'var(--cds-chart-muted)' }],
+      series: [{ key: 'price_pct', label: 'Price vs 24h median', type: 'bar',
+        colorOf: (r) => (cheap.has(r.hour) ? c[0] : dear.has(r.hour) ? c[1] : 'var(--cds-chart-muted)') }],
+      yFmt: (v) => v + '%', yTip: (v) => '+' + d3.format('.2f')(v) + '%',
+      xTicks: hourTicks, xFmt: A.hourLbl, tipTitle: (r) => A.hourLbl(r.hour) + ' ET',
+    });
+  });
+  dash.draw('hour-demand', (el) => {
+    const rows = A.rowsOr(el, 'hourly', A.chartMsg);
+    if (!rows) return;
+    const c = dash.colors;
+    const s = [{ key: 'demand_pct', label: 'Buyers (units sold)', color: c[0] }, { key: 'supply_pct', label: 'Stock listed', color: c[1] }];
+    A.chart(el, {
+      rows: [...rows].sort((a, b) => a.hour - b.hour), band: true, zero: true, x: (r) => r.hour,
+      label: 'Buyers peak from 6pm to midnight ET; stock listed peaks around midnight and bottoms out late morning',
+      legend: s, series: s,
+      yFmt: (v) => (v > 0 ? '+' : '') + v + '%', yTip: (v) => A.signed(v, 0) + '%',
+      xTicks: hourTicks, xFmt: A.hourLbl, tipTitle: (r) => A.hourLbl(r.hour) + ' ET',
+    });
+  });
+
+  // Trend charts
+  const dayTicks = (keys, W) => keys.filter((_, i) => i % (W < 640 ? 2 : 1) === 0);
+  dash.draw('cat-index', (el) => {
+    const raw = A.rowsOr(el, 'category_index', A.chartMsg);
+    if (!raw) return;
+    const cols = (dash.data('category_index').columns || Object.keys(raw[0] || {})).filter((k) => k !== 'day');
+    const rows = raw.map((r) => Object.assign({}, r, { _d: A.parseDay(r.day) })).sort((a, b) => a._d - b._d);
+    const s = cols.map((k, i) => ({ key: k, label: k, color: dash.colors[i % dash.colors.length] }));
+    A.chart(el, {
+      rows, x: (r) => r._d, label: 'Price index by category since Nov 13: trade goods and consumables have fallen most, weapons are flat',
+      legend: s, series: s, yFmt: (v) => v, yTip: (v) => d3.format('.1f')(v),
+      xTicks: dayTicks, xFmt: A.dayFmt, tipTitle: (r) => A.dayFmt(r._d),
+    });
+  });
+  dash.draw('daily-gold', (el) => {
+    const raw = A.rowsOr(el, 'daily_market', A.chartMsg);
+    if (!raw) return;
+    const rows = [...raw].sort((a, b) => (a.day < b.day ? -1 : 1));
+    A.chart(el, {
+      rows, band: true, zero: true, x: (r) => r.day, label: 'Estimated gold changing hands per hour, by day, rising steadily',
+      series: [{ key: 'traded_gold_per_hr', label: 'Gold per hour', type: 'bar', color: dash.colors[0] }],
+      yFmt: (v) => d3.format('~s')(v) + 'g', yTip: (v) => d3.format(',.0f')(v) + 'g',
+      xTicks: dayTicks, xFmt: (d) => A.dayFmt(A.parseDay(d)), tipTitle: (r) => A.dayFmt(A.parseDay(r.day)),
+    });
+  });
+
+  // Tables
+  // WoW-style money: 12g 50s, 29s 40c, 7c
+  const gold = (v) => {
+    if (v == null || !isFinite(v)) return '—';
+    const c = Math.round(Math.abs(v) * 10000), G = Math.floor(c / 10000), S = Math.floor((c % 10000) / 100), C = c % 100;
+    const txt = G ? d3.format(',')(G) + 'g' + (S && G < 100 ? ' ' + S + 's' : '') : S ? S + 's' + (C ? ' ' + C + 'c' : '') : C + 'c';
+    return (v < 0 ? '\u2212' : '') + txt;
+  };
+  const moverCols = [
+    { key: 'item', cls: 'name' }, { key: 'early_g', fmt: gold, cls: 'r' }, { key: 'late_g', fmt: gold, cls: 'r' },
+    { key: 'change_pct', fmt: (v) => A.signed(v, 0) + '%', cls: (r) => 'r ' + (r.change_pct >= 0 ? 'ah-good' : 'ah-bad') },
+  ];
+  // Biggest price moves: one period at a time. Periods without enough history yet have no rows.
+  const MV_KEY = 'ah-movers-period';
+  const MV = { daily: [1, 'a day', 'Daily'], weekly: [7, 'a week', 'Weekly'], monthly: [30, '30 days', 'Monthly'],
+               quarterly: [91, '91 days', 'Quarterly'], yearly: [365, 'a year', 'Yearly'] };
+  const mvPeriod = () => {
+    if (!window.AHmv) {
+      let saved = null;
+      try { saved = localStorage.getItem(MV_KEY); } catch (e) { saved = null; }
+      window.AHmv = MV[saved] ? saved : 'weekly';
+    }
+    return window.AHmv;
+  };
+  const mvStart = () => {
+    const d = dash.data('summary');
+    const first = d.status === 'ok' && d.data[0] && d.data[0].first;
+    if (!first) return null;
+    const t = new Date(first.replace(' ', 'T'));
+    t.setDate(t.getDate() + MV[mvPeriod()][0] + 1);
+    return d3.timeFormat('%b %-d, %Y')(t);
+  };
+  const mvRows = (el, direction) => {
+    const rows = A.rowsOr(el, 'movers', A.tableMsg(4));
+    if (!rows) return;
+    const mine = rows.filter((r) => (r.period || 'weekly') === mvPeriod());
+    if (!mine.length) {
+      const ready = mvStart();
+      A.tableMsg(4)(el, 'Not enough history yet. ' + MV[mvPeriod()][2] + ' moves fill in ' + (ready ? 'around ' + ready : 'once the data covers ' + MV[mvPeriod()][1]) + '.');
+      return;
+    }
+    const part = mine.filter((r) => r.direction === direction)
+      .sort((a, b) => direction === 'riser' ? b.change_pct - a.change_pct : a.change_pct - b.change_pct);
+    const kept = A.cut(el, 4, part, 'vanished_per_hr', 12, direction === 'riser' ? 'Nothing rose over this period.' : 'Nothing fell over this period.');
+    if (kept) A.table(el, 'movers', kept, moverCols);
+  };
+  dash.draw('risers', (el) => mvRows(el, 'riser'));
+  dash.draw('fallers', (el) => mvRows(el, 'faller'));
+  dash.draw('mv-since', (el) => {
+    const rows = A.rowsOr(el, 'movers', A.textMsg);
+    if (!rows) return;
+    const row = rows.find((r) => r.period === mvPeriod());
+    el.textContent = row && row.since ? when(row.since) : MV[mvPeriod()][1] + ' before now';
+  });
+  const mvSync = () => document.querySelectorAll('#mv-period button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.period === mvPeriod())));
+  document.querySelectorAll('#mv-period button').forEach((b) => b.addEventListener('click', () => {
+    window.AHmv = b.dataset.period;
+    try { localStorage.setItem(MV_KEY, window.AHmv); } catch (e) { /* per-viewer convenience only */ }
+    mvSync();
+    ['risers', 'fallers', 'mv-since'].forEach((n) => dash.draw(n));
+  }));
+  mvSync();
+  dash.draw('fast-gold', (el) => {
+    const rows = A.rowsOr(el, 'fast_gold', A.tableMsg(4));
+    const kept = rows && A.cut(el, 4, [...rows].sort((a, b) => b.gold_per_day - a.gold_per_day), 'vanished_per_hr', 15, 'No data yet.');
+    if (kept) A.table(el, 'fast_gold', kept, [
+      { key: 'item', cls: 'name' }, { key: 'price_g', fmt: gold, cls: 'r' },
+      { key: 'vanished_per_hr', fmt: (v) => A.g(v, 1), cls: 'r' }, { key: 'gold_per_day', fmt: (v) => A.g(v, 0) + 'g', cls: 'r' },
+    ]);
+  });
+  dash.draw('fast-turn', (el) => {
+    const rows = A.rowsOr(el, 'fast_turnover', A.tableMsg(4));
+    const kept = rows && A.cut(el, 4, [...rows].sort((a, b) => b.turnover_pct_hr - a.turnover_pct_hr), 'vanished_per_hr', 15, 'No data yet.');
+    if (kept) A.table(el, 'fast_turnover', kept, [
+      { key: 'item', cls: 'name' }, { key: 'price_g', fmt: gold, cls: 'r' },
+      { key: 'listed', fmt: (v) => A.g(v, 0), cls: 'r' }, { key: 'turnover_pct_hr', fmt: (v) => A.g(v, 1) + '%', cls: 'r' },
+    ]);
+  });
+  // Often underpriced and alerts
+  dash.draw('underpriced', (el) => {
+    const rows = A.rowsOr(el, 'underpriced', A.tableMsg(7));
+    if (!rows) return;
+    if (!rows.length) { A.tableMsg(7)(el, 'No items have been regularly listed under their usual price.'); return; }
+    const kept = A.cut(el, 7, [...rows].sort((a, b) => b.profit_per_day_g - a.profit_per_day_g), 'sold_per_hr', 25, '');
+    if (!kept) return;
+    A.table(el, 'underpriced', kept, [
+      { key: 'item', cls: 'name' }, { key: 'usual_g', fmt: gold, cls: 'r' },
+      { key: 'typical_discount_pct', fmt: (v) => A.g(v, 0) + '%', cls: 'r' },
+      { key: 'per_day', fmt: (v) => (v < 0.75 ? 'every ' + Math.round(1 / v) + ' days' : A.g(v, 1)), cls: 'r' },
+      { key: 'cheap_hour', fmt: (v) => (v == null ? '—' : A.hourLbl(v)), cls: 'r' },
+      { key: 'sell_hour', fmt: (v) => (v == null ? '—' : A.hourLbl(v)), cls: 'r' },
+      { key: 'profit_each_g', fmt: (v) => '+' + gold(v), cls: 'r ah-good' },
+    ]);
+  });
+  const alertCols = [
+    { key: 'item', cls: 'name' }, { key: 'usual_g', fmt: gold, cls: 'r' }, { key: 'now_g', fmt: gold, cls: 'r' },
+    { key: 'change_pct', fmt: (v) => A.signed(v, 0) + '%', cls: (r) => 'r ' + (r.change_pct >= 0 ? 'ah-good' : 'ah-bad') },
+  ];
+  dash.draw('alerts-down', (el) => {
+    const rows = A.rowsOr(el, 'alerts', A.tableMsg(4));
+    if (!rows) return;
+    const d = A.cut(el, 4, rows.filter((r) => r.direction === 'down').sort((a, b) => a.change_pct - b.change_pct), 'sold_per_hr', 12, 'Nothing is down 20% or more.');
+    if (d) A.table(el, 'alerts', d, alertCols);
+  });
+  dash.draw('alerts-up', (el) => {
+    const rows = A.rowsOr(el, 'alerts', A.tableMsg(4));
+    if (!rows) return;
+    const u = A.cut(el, 4, rows.filter((r) => r.direction === 'up').sort((a, b) => b.change_pct - a.change_pct), 'sold_per_hr', 12, 'Nothing is up 20% or more.');
+    if (u) A.table(el, 'alerts', u, alertCols);
+  });
+
+  // Item price history
+  const parseT = d3.utcParse('%Y-%m-%dT%H:%M');
+  const tFmt = d3.utcFormat('%b %-d');
+  const tipFmt = (d) => d3.utcFormat('%b %-d, %-I%p')(d).replace('AM', 'am').replace('PM', 'pm');
+  const pickItem = (rows) => {
+    const names = new Set(rows.map((r) => r.item));
+    if (window.AHitem && names.has(window.AHitem)) return window.AHitem;
+    return names.has('Arcanite Bar') ? 'Arcanite Bar' : rows[0] && rows[0].item;
+  };
+  dash.draw('item-pick', (sel) => {
+    const d = dash.data('item_history');
+    const rows = d.status === 'ok' ? d.data : [];
+    const names = [...new Set(rows.map((r) => r.item))].sort((a, b) => a.localeCompare(b));
+    sel.replaceChildren(...names.map((n) => new Option(n, n)));
+    sel.disabled = !names.length;
+    if (names.length) sel.value = pickItem(rows);
+    sel.onchange = () => { window.AHitem = sel.value; dash.draw('item-chart'); dash.draw('item-listed'); };
+  });
+  const itemRows = (el) => {
+    const rows = A.rowsOr(el, 'item_history', A.chartMsg);
+    if (!rows) return null;
+    const name = pickItem(rows);
+    return { name, rows: rows.filter((r) => r.item === name).map((r) => Object.assign({}, r, { _t: parseT(r.time) })).sort((a, b) => a._t - b._t) };
+  };
+  const timeTicks = (keys, W) => { const n = Math.max(2, Math.floor(W / 90)); const step = Math.ceil(keys.length / n); return keys.filter((_, i) => i % step === 0); };
+  dash.draw('item-chart', (el) => {
+    const r = itemRows(el);
+    if (!r) return;
+    A.chart(el, {
+      rows: r.rows, x: (d) => d._t, label: 'Market price history for ' + r.name,
+      series: [{ key: 'price_g', label: r.name, color: dash.colors[0] }],
+      yFmt: (v) => d3.format('~g')(v) + 'g', yTip: (v) => gold(v),
+      xTicks: timeTicks, xFmt: tFmt, tipTitle: (d) => tipFmt(d._t),
+    });
+  });
+  dash.draw('item-listed', (el) => {
+    const r = itemRows(el);
+    if (!r) return;
+    A.chart(el, {
+      rows: r.rows, band: true, zero: true, x: (d) => d.time, label: 'Units listed over time for ' + r.name,
+      series: [{ key: 'listed', label: 'Units listed', type: 'bar', color: dash.colors[1] }],
+      yFmt: (v) => d3.format('~s')(v), yTip: (v) => d3.format(',.0f')(v),
+      xTicks: (keys, W) => timeTicks(keys, W), xFmt: (k) => tFmt(parseT(k)), tipTitle: (d) => tipFmt(d._t),
+    });
+  });
+
+  // Swing items
+  dash.draw('swings', (el) => {
+    const rows = A.rowsOr(el, 'swings', A.tableMsg(6));
+    const kept = rows && A.cut(el, 6, [...rows].sort((a, b) => b.swing_pct - a.swing_pct), 'sold_per_hr', 20, 'No items swing in a daily pattern yet.');
+    if (kept) A.table(el, 'swings', kept, [
+      { key: 'item', cls: 'name' }, { key: 'price_g', fmt: gold, cls: 'r' }, { key: 'swing_pct', fmt: (v) => A.g(v, 0) + '%', cls: 'r' },
+      { key: 'cheapest_hour', fmt: A.hourLbl, cls: 'r' }, { key: 'dearest_hour', fmt: A.hourLbl, cls: 'r' },
+      { key: 'sold_per_hr', fmt: (v) => A.g(v, 1), cls: 'r' },
+    ]);
+  });
+  // ---------- Profession advisor ----------
+  const PROF_KEY = 'ah-professions';
+  const profs = () => {
+    if (!window.AHprofs) {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(PROF_KEY) || 'null'); } catch (e) { saved = null; }
+      window.AHprofs = Array.isArray(saved) && saved.length === 2 ? saved : ['Herbalism', 'Alchemy'];
+    }
+    return window.AHprofs;
+  };
+  const PROF_DRAWS = ['prof-1-name', 'prof-1-raw', 'prof-1-crafts', 'prof-1-patterns',
+                      'prof-2-name', 'prof-2-raw', 'prof-2-crafts', 'prof-2-patterns', 'prof-uses'];
+  [1, 2].forEach((n) => document.querySelectorAll('#prof-' + n).forEach((sel) => {
+    sel.value = profs()[n - 1] || '';
+    sel.addEventListener('change', () => {
+      const p = profs(); p[n - 1] = sel.value;
+      try { localStorage.setItem(PROF_KEY, JSON.stringify(p)); } catch (e) { /* per-viewer convenience only */ }
+      PROF_DRAWS.forEach((d) => dash.draw(d));
+    });
+  }));
+  const keyed = (tbody, rows, keyOf, cells) => {
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = keyOf(r);
+      cells.forEach((c) => {
+        const td = document.createElement('td');
+        if (c.cls) td.className = typeof c.cls === 'function' ? c.cls(r) : c.cls;
+        c.fill ? c.fill(td, r) : (td.textContent = c.fmt ? c.fmt(r[c.key]) : r[c.key]);
+        if (!c.fill && ['item', 'product', 'pattern'].includes(c.key) && r[c.key]) A.ref(td, r[c.key]);
+        tr.appendChild(td);
+      });
+      return tr;
+    }));
+  };
+  const enc = (v) => encodeURIComponent(String(v));
+  // A recipe's name (hover for the product) with its materials underneath (hover each one).
+  function recipeCell(td, r) {
+    const name = document.createElement('span');
+    name.textContent = r.recipe;
+    if (r.product) A.ref(name, r.product);
+    td.appendChild(name);
+    if (r.product && r.product !== r.recipe && !String(r.recipe).includes(r.product)) td.append(' → ' + r.product);
+    if (r.makes > 1) td.append(' (makes ' + r.makes + ')');
+    if (r.cooldown) { const c = document.createElement('span'); c.className = 'ah-pill ah-cd'; c.textContent = 'cooldown'; td.appendChild(c); }
+    const m = document.createElement('span'); m.className = 'ah-mats';
+    const mats = Array.isArray(r.mat_list) ? r.mat_list : [];
+    if (!mats.length) m.textContent = r.materials || '';
+    mats.forEach((x, i) => {
+      if (i) m.append(', ');
+      m.append(x.qty + '× ');
+      const s = document.createElement('span'); s.textContent = x.item; A.ref(s, x.item); m.appendChild(s);
+      if (x.from === 'vendor') m.append(' (vendor)');
+    });
+    td.appendChild(m);
+  }
+  [1, 2].forEach((n) => {
+    const prof = () => profs()[n - 1];
+    dash.draw(`prof-${n}-name`, (el) => { el.textContent = prof() || 'Choose a profession'; });
+    dash.draw(`prof-${n}-raw`, (el) => {
+      const rows = A.rowsOr(el, 'prof_raw', A.tableMsg(5));
+      if (!rows) return;
+      const p = prof();
+      if (!p) return A.tableMsg(5)(el, 'Choose a profession above.');
+      const mine = A.cut(el, 5, rows.filter((r) => r.profession === p).sort((a, b) => b.gold_per_day - a.gold_per_day), 'sold_per_hr', 10, p + " doesn't gather anything that sells on the AH.");
+      if (!mine) return;
+      keyed(el, mine, (r) => enc(r.item), [
+        { key: 'item', cls: 'name' }, { key: 'price_g', fmt: gold, cls: 'r' }, { key: 'sold_per_hr', fmt: (v) => A.g(v, 0), cls: 'r' },
+        { key: 'gold_per_day', fmt: gold, cls: 'r' },
+        { key: 'change_7d_pct', fmt: (v) => (v == null ? '—' : A.signed(v, 0) + '%'), cls: (r) => 'r ' + (r.change_7d_pct == null ? '' : r.change_7d_pct >= 0 ? 'ah-good' : 'ah-bad') },
+      ]);
+    });
+    dash.draw(`prof-${n}-crafts`, (el) => {
+      const rows = A.rowsOr(el, 'prof_crafts', A.tableMsg(5));
+      if (!rows) return;
+      const p = prof();
+      if (!p) return A.tableMsg(5)(el, 'Choose a profession above.');
+      const mine = A.cut(el, 5, rows.filter((r) => r.profession === p && r.profit_g > 0).sort((a, b) => b.profit_g - a.profit_g), 'sold_per_hr', 10, 'No ' + p + ' crafts sell at a profit right now.');
+      if (!mine) return;
+      keyed(el, mine, (r) => enc(r.recipe), [
+        { cls: 'name', fill: (td, r) => recipeCell(td, r) },
+        { key: 'cost_g', fmt: gold, cls: 'r' }, { key: 'sell_g', fmt: gold, cls: 'r' },
+        { key: 'profit_g', fmt: (v) => '+' + gold(v), cls: 'r ah-good' }, { key: 'sold_per_hr', fmt: (v) => A.g(v, 1), cls: 'r' },
+      ]);
+    });
+    dash.draw(`prof-${n}-patterns`, (el) => {
+      const rows = A.rowsOr(el, 'prof_patterns', A.tableMsg(5));
+      if (!rows) return;
+      const p = prof();
+      if (!p) return A.tableMsg(5)(el, 'Choose a profession above.');
+      const mine = A.cut(el, 5, rows.filter((r) => r.profession === p && r.craft_profit_g > 0).sort((a, b) => b.craft_profit_g - a.craft_profit_g), 'product_sold_per_hr', 10, 'No ' + p + ' patterns on the AH teach a profitable craft right now.');
+      if (!mine) return;
+      keyed(el, mine, (r) => enc(r.pattern), [
+        { key: 'pattern', cls: 'name' }, { key: 'price_g', fmt: gold, cls: 'r' },
+        { key: 'craft_profit_g', fmt: (v) => '+' + gold(v), cls: 'r ah-good' }, { key: 'product_sold_per_hr', fmt: (v) => A.g(v, 1), cls: 'r' },
+        { key: 'crafts_to_pay_back', fmt: (v) => (v == null ? '—' : v <= 1 ? '1 craft' : Math.ceil(v) + ' crafts'), cls: 'r' },
+      ]);
+    });
+  });
+  dash.draw('prof-uses', (el) => {
+    const rows = A.rowsOr(el, 'prof_uses', A.tableMsg(5));
+    if (!rows) return;
+    const chosen = profs().filter(Boolean);
+    if (!chosen.length) return A.tableMsg(5)(el, 'Choose a profession above.');
+    const mine = A.cut(el, 5, rows.filter((r) => chosen.includes(r.raw_profession) && chosen.includes(r.use_profession))
+      .sort((a, b) => (b.per_unit_crafted_g - b.raw_net_g) - (a.per_unit_crafted_g - a.raw_net_g)), 'product_sold_per_hr', 15, 'None of these professions craft with what they gather, so sell raw materials as they are.');
+    if (!mine) return;
+    keyed(el, mine, (r) => enc(r.item) + ',' + enc(r.use_profession), [
+      { key: 'item', cls: 'name' }, { key: 'raw_net_g', fmt: gold, cls: 'r' },
+      { cls: 'name', fill: (td, r) => { td.textContent = r.recipe; const m = document.createElement('span'); m.className = 'ah-mats'; m.textContent = r.use_profession; td.appendChild(m); } },
+      { key: 'per_unit_crafted_g', fmt: gold, cls: 'r' },
+      { fill: (td, r) => { const c = document.createElement('span'); c.className = 'ah-pill ' + (r.best === 'craft' ? 'ah-chip-craft' : 'ah-chip-raw'); c.textContent = r.best === 'craft' ? 'Craft it' : 'Sell raw'; td.appendChild(c); } },
+    ]);
+  });
+
+  // ---------- Buy, craft, sell ----------
+  const ARB_LIMIT = 40;
+  const arbPool = (rows) => {
+    const p = window.AHarbProf || '', key = window.AHarbSort || 'profit_g', losses = !!window.AHarbLoss;
+    const by = key === 'loss' ? (a, b) => a.profit_g - b.profit_g : (a, b) => b[key] - a[key];
+    return A.liquid(rows.filter((r) => (!p || r.profession === p) && (losses || r.profit_g > 0)), 'sold_per_hr').sort(by);
+  };
+  dash.draw('arbitrage', (el) => {
+    const rows = A.rowsOr(el, 'arbitrage', A.tableMsg(7));
+    if (!rows) return;
+    const p = window.AHarbProf || '';
+    const mineAll = rows.filter((r) => (!p || r.profession === p) && (window.AHarbLoss || r.profit_g > 0));
+    if (!mineAll.length) return A.tableMsg(7)(el, 'No ' + (p ? p + ' ' : '') + 'recipes turn a profit right now. Tick "Show crafts that lose money" to see them all.');
+    const pool = arbPool(rows);
+    if (!pool.length) return A.tableMsg(7)(el, A.filterMsg());
+    keyed(el, pool.slice(0, ARB_LIMIT), (r) => enc(r.key), [
+      { cls: 'name', fill: (td, r) => recipeCell(td, r) }, { key: 'profession' },
+      { key: 'cost_g', fmt: gold, cls: 'r' }, { key: 'sell_g', fmt: gold, cls: 'r' },
+      { key: 'profit_g', fmt: (v) => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + gold(Math.abs(v)), cls: (r) => 'r ' + (r.profit_g > 0 ? 'ah-good' : r.profit_g < 0 ? 'ah-bad' : '') },
+      { key: 'margin_pct', fmt: (v) => A.signed(v, 0) + '%', cls: (r) => 'r ' + (r.margin_pct > 0 ? 'ah-good' : r.margin_pct < 0 ? 'ah-bad' : '') },
+      { key: 'sold_per_hr', fmt: (v) => A.g(v, 1), cls: 'r' },
+    ]);
+  });
+  dash.draw('arb-total', (el) => { const r = A.rowsOr(el, 'arbitrage', A.textMsg); if (r) el.textContent = d3.format(',')(arbPool(r).length); });
+  dash.draw('arb-shown', (el) => { const r = A.rowsOr(el, 'arbitrage', A.textMsg); if (r) el.textContent = d3.format(',')(Math.min(ARB_LIMIT, arbPool(r).length)); });
+  [['#arb-prof', 'AHarbProf'], ['#arb-sort', 'AHarbSort']].forEach(([q, k]) => document.querySelectorAll(q).forEach((sel) => {
+    if (window[k]) sel.value = window[k];
+    sel.addEventListener('change', () => { window[k] = sel.value; ['arbitrage', 'arb-total', 'arb-shown'].forEach((n) => dash.draw(n)); });
+  }));
+  document.querySelectorAll('#arb-loss').forEach((box) => {
+    box.checked = !!window.AHarbLoss;
+    box.addEventListener('change', () => { window.AHarbLoss = box.checked; ['arbitrage', 'arb-total', 'arb-shown'].forEach((n) => dash.draw(n)); });
+  });
+  // "Biggest loss" only makes sense with losing crafts shown, so picking it ticks the box.
+  document.querySelectorAll('#arb-sort').forEach((sel) => sel.addEventListener('change', () => {
+    if (sel.value !== 'loss' || window.AHarbLoss) return;
+    window.AHarbLoss = true;
+    document.querySelectorAll('#arb-loss').forEach((b) => { b.checked = true; });
+    ['arbitrage', 'arb-total', 'arb-shown'].forEach((n) => dash.draw(n));
+  }));
+</script>
+
+<script>
+  // ---------- Best time to sell ----------
+  (() => {
+    const A = window.AH;
+    const st = window.AHst = window.AHst || { q: '', sel: null };
+    const LIMIT = 40;
+    const gold = (v) => {
+      if (v == null || !isFinite(v)) return '—';
+      const c = Math.round(Math.abs(v) * 10000), G = Math.floor(c / 10000), S = Math.floor((c % 10000) / 100), C = c % 100;
+      return G ? d3.format(',')(G) + 'g' + (S && G < 100 ? ' ' + S + 's' : '') : S ? S + 's' + (C ? ' ' + C + 'c' : '') : C + 'c';
+    };
+    const patCls = { 'Reliable': 'ah-good', 'Loose': 'ah-warn', 'No clear pattern': 'ah-muted', 'Any time': 'ah-muted' };
+    const matches = (rows) => {
+      const q = st.q.trim().toLowerCase();
+      const live = A.liquid(rows, 'sold_per_hr');
+      return q ? live.filter((r) => String(r.item).toLowerCase().includes(q)) : live;
+    };
+    const noMatch = () => (A.minSold() > 0 ? 'No item selling ' + A.minSold() + ' or more an hour matches that search. Lower "Hide items that sell" at the top to see more.' : 'No item matches that search.');
+    const chosen = (rows) => {
+      const m = matches(rows);
+      return m.find((r) => r.item === st.sel) || m[0] || null;
+    };
+    const redraw = () => ['sell-timing', 'st-chart', 'st-name', 'st-shown', 'st-total', 'st-buy', 'st-sell', 'st-gain', 'st-pat'].forEach((n) => dash.draw(n));
+
+    document.querySelectorAll('#st-search').forEach((inp) => {
+      inp.value = st.q;
+      inp.addEventListener('input', () => { st.q = inp.value; st.sel = null; redraw(); });
+    });
+
+    dash.draw('st-total', (el) => { const r = A.rowsOr(el, 'sell_timing', A.textMsg); if (r) el.textContent = d3.format(',')(matches(r).length); });
+    dash.draw('st-shown', (el) => { const r = A.rowsOr(el, 'sell_timing', A.textMsg); if (r) el.textContent = d3.format(',')(Math.min(LIMIT, matches(r).length)); });
+    dash.draw('st-name', (el) => {
+      const r = A.rowsOr(el, 'sell_timing', A.textMsg);
+      if (!r) return;
+      const c = chosen(r);
+      el.textContent = c ? c.item + ' by hour of day (ET)' : 'No item matches that search';
+    });
+
+    const fact = (name, fmt) => dash.draw(name, (el) => {
+      const r = A.rowsOr(el, 'sell_timing', A.textMsg);
+      if (!r) return;
+      const c = chosen(r);
+      el.textContent = c ? fmt(c) : '—';
+    });
+    fact('st-buy', (c) => A.hourLbl(c.worst_hour));
+    fact('st-sell', (c) => A.hourLbl(c.best_hour));
+    fact('st-gain', (c) => A.g(c.gain_pct, 1) + '%');
+    fact('st-pat', (c) => c.pattern.toLowerCase());
+
+    dash.draw('st-chart', (el) => {
+      const rows = A.rowsOr(el, 'sell_timing', A.chartMsg);
+      if (!rows) return;
+      const c = chosen(rows);
+      if (!c) return A.chartMsg(el, 'Try part of the name, such as "glimmering".');
+      const hrs = d3.range(24).map((h) => ({ hour: h, pct: c['h' + h] }));
+      const col = dash.colors;
+      A.chart(el, {
+        rows: hrs, band: true, zero: true, x: (r) => r.hour,
+        label: `${c.item}: price by hour of day vs its 24-hour median. Buy at ${A.hourLbl(c.worst_hour)}, sell at ${A.hourLbl(c.best_hour)} ET.`,
+        legend: [{ label: 'Best time to buy (cheapest)', color: col[0] }, { label: 'Best time to sell (dearest)', color: col[1] }, { label: 'Other hours', color: 'var(--cds-chart-muted)' }],
+        series: [{ key: 'pct', label: 'Price vs 24h median', type: 'bar',
+          colorOf: (r) => (r.hour === c.best_hour ? col[1] : r.hour === c.worst_hour ? col[0] : 'var(--cds-chart-muted)') }],
+        yFmt: (v) => v + '%', yTip: (v) => (v == null ? '—' : A.signed(v, 1) + '%'),
+        xTicks: (keys, W) => keys.filter((k) => k % (W < 420 ? 6 : 3) === 0), xFmt: A.hourLbl,
+        tipTitle: (r) => A.hourLbl(r.hour) + ' ET',
+      });
+    });
+
+    dash.draw('sell-timing', (el) => {
+      const rows = A.rowsOr(el, 'sell_timing', A.tableMsg(7));
+      if (!rows) return;
+      const m = matches(rows).slice(0, LIMIT);
+      if (!m.length) return A.tableMsg(7)(el, noMatch());
+      const c = chosen(rows);
+      el.replaceChildren(...m.map((r) => {
+        const tr = document.createElement('tr');
+        tr.className = 'ah-pick' + (c && r.item === c.item ? ' ah-sel' : '');
+        tr.tabIndex = 0;
+        const cells = [
+          [r.item, 'name'], [gold(r.price_g), 'r'], [A.g(r.sold_per_hr, 1), 'r'],
+          [A.hourLbl(r.worst_hour), 'r ah-buy'], [A.hourLbl(r.best_hour), 'r ah-sell'], ['+' + A.g(r.gain_pct, 1) + '%', 'r'],
+        ];
+        cells.forEach(([t, k], i) => { const td = document.createElement('td'); td.textContent = t; td.className = k; if (i === 0) A.ref(td, r.item); tr.appendChild(td); });
+        const td = document.createElement('td'); td.textContent = r.pattern; td.className = patCls[r.pattern] || ''; tr.appendChild(td);
+        const pick = () => { st.sel = r.item; redraw(); };
+        tr.addEventListener('click', pick);
+        tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+        return tr;
+      }));
+    });
+  })();
+</script>
+
+<script>
+  // ---------- Global filter and item hover cards ----------
+  (() => {
+    const A = window.AH;
+    const LIQ_DRAWS = ['risers', 'fallers', 'fast-gold', 'fast-turn', 'underpriced', 'alerts-down', 'alerts-up', 'swings',
+      'prof-1-raw', 'prof-1-crafts', 'prof-1-patterns', 'prof-2-raw', 'prof-2-crafts', 'prof-2-patterns', 'prof-uses',
+      'arbitrage', 'arb-total', 'arb-shown',
+      'sell-timing', 'st-chart', 'st-name', 'st-shown', 'st-total', 'st-buy', 'st-sell', 'st-gain', 'st-pat'];
+    document.querySelectorAll('#min-sold').forEach((sel) => {
+      sel.value = String(A.minSold());
+      sel.addEventListener('change', () => { A.setMinSold(sel.value); LIQ_DRAWS.forEach((n) => dash.draw(n)); });
+    });
+
+    const gold = (v) => {
+      if (v == null || !isFinite(v)) return '—';
+      const c = Math.round(Math.abs(v) * 10000), G = Math.floor(c / 10000), S = Math.floor((c % 10000) / 100), C = c % 100;
+      return G ? d3.format(',')(G) + 'g' + (S && G < 100 ? ' ' + S + 's' : '') : S ? S + 's' + (C ? ' ' + C + 'c' : '') : C + 'c';
+    };
+    const lookup = (rows) => {
+      if (!window.AHinfo || window.AHinfo.src !== rows) window.AHinfo = { src: rows, m: new Map(rows.map((r) => [r.item, r])) };
+      return window.AHinfo.m;
+    };
+    dash.draw('item-tip', (el) => {
+      const name = window.AHtip;
+      if (!name) { el.replaceChildren(); return; }
+      const d = dash.data('item_info');
+      const h = document.createElement('h4'); h.textContent = name;
+      if (d.status !== 'ok') {
+        const p = document.createElement('p'); p.className = 'ah-tip-sub';
+        p.textContent = d.status === 'loading' ? 'Loading item details…' : "Couldn't load item details.";
+        el.replaceChildren(h, p); return;
+      }
+      const r = lookup(d.data).get(name);
+      if (!r) {
+        const p = document.createElement('p'); p.className = 'ah-tip-sub'; p.textContent = 'Not traded on the Horde AH in the last week.';
+        el.replaceChildren(h, p); return;
+      }
+      if (r.quality) h.className = 'ah-q-' + String(r.quality).toLowerCase();
+      const sub = document.createElement('p'); sub.className = 'ah-tip-sub';
+      // Each piece ("iLVL 55", "Trade Goods") stays whole; a line only breaks between pieces.
+      [r.quality, r.class, r.subclass && r.subclass !== r.class ? r.subclass : null, r.level ? 'iLVL ' + r.level : null]
+        .filter(Boolean).forEach((t, i) => {
+          if (i) sub.append(' · ');
+          const seg = document.createElement('span'); seg.className = 'ah-nowrap'; seg.textContent = t; sub.appendChild(seg);
+        });
+      if (r.req_level) { const req = document.createElement('span'); req.className = 'ah-tip-req'; req.textContent = 'Requires level ' + r.req_level; sub.appendChild(req); }
+      const dl = document.createElement('dl');
+      const add = (k, v, cls) => { if (v == null) return; const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); };
+      add('Market price (72h)', gold(r.price_g));
+      add('Cheapest listing now', r.now_min_g == null ? null : gold(r.now_min_g));
+      add('Sold per hour (7 days)', r.sold_per_hr == null ? null : A.g(r.sold_per_hr, 1));
+      add('Listed on average', r.listed == null ? null : d3.format(',.0f')(r.listed));
+      add('Price vs week before', r.change_7d_pct == null ? null : A.signed(r.change_7d_pct, 0) + '%', r.change_7d_pct == null ? '' : r.change_7d_pct >= 0 ? 'ah-good' : 'ah-bad');
+      add('Best time to buy', r.buy_hour == null ? null : A.hourLbl(r.buy_hour) + ' ET');
+      add('Best time to sell', r.sell_hour == null ? null : A.hourLbl(r.sell_hour) + ' ET');
+      add('Vendor buys for', r.vendor_g ? gold(r.vendor_g) : null);
+      const parts = [h, sub, dl];
+      const sp = Array.isArray(r.spark) ? r.spark : [];
+      if (sp.length >= 2) {
+        const W = 248, H = 44, ns = 'http://www.w3.org/2000/svg';
+        const x = d3.scaleLinear().domain([0, sp.length - 1]).range([2, W - 2]);
+        const y = d3.scaleLinear().domain(d3.extent(sp)).nice().range([H - 4, 4]);
+        const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Daily median price, last ' + sp.length + ' days');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d3.line().x((_, i) => x(i)).y((v) => y(v))(sp));
+        path.setAttribute('fill', 'none'); path.setAttribute('stroke', dash.colors[0]); path.setAttribute('stroke-width', '2');
+        path.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.appendChild(path);
+        const foot = document.createElement('p'); foot.className = 'ah-tip-foot';
+        foot.textContent = 'Daily price, last ' + sp.length + ' days: ' + gold(d3.min(sp)) + ' to ' + gold(d3.max(sp));
+        parts.push(svg, foot);
+      }
+      el.replaceChildren(...parts);
+    });
+
+    const card = () => document.getElementById('ah-tip');
+    let cur = null, mx = 0, my = 0;
+    // Put the card just below and right of the cursor, in page coordinates so it scrolls with the page.
+    // Flip it left near the right edge, and above the cursor when it would run past the bottom of the screen.
+    // Work in screen (viewport) coordinates, then convert: park the card at 0,0, see where that lands on
+    // screen, and offset by it. That holds whatever container the dashboard wraps the page in.
+    const place = () => {
+      const t = card();
+      if (!t || !cur) return;
+      t.style.left = '0px'; t.style.top = '0px';
+      const o = t.getBoundingClientRect(), w = o.width, h = o.height;
+      const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight;
+      let vx = mx + 14, vy = my + 18;
+      if (vx + w > vw - 8) vx = Math.max(8, mx - w - 14);
+      if (vy + h > vh - 8 && my - h - 12 > 0) vy = my - h - 12;
+      t.style.left = (vx - o.left) + 'px'; t.style.top = (vy - o.top) + 'px';
+    };
+    const show = (target, e) => {
+      const t = card();
+      if (!t || !target.dataset.item) return;
+      if (e) { mx = e.clientX; my = e.clientY; }
+      cur = target; window.AHtip = target.dataset.item;
+      dash.draw('item-tip');
+      t.hidden = false;
+      place(); requestAnimationFrame(place);
+    };
+    document.addEventListener('mousemove', (e) => { if (!cur) return; mx = e.clientX; my = e.clientY; place(); });
+    const hide = () => { const t = card(); if (t) t.hidden = true; cur = null; };
+    const refOf = (e) => (e.target && e.target.closest ? e.target.closest('[data-item]') : null);
+    document.addEventListener('mouseover', (e) => { const el = refOf(e); if (el && el !== cur) show(el, e); });
+    document.addEventListener('mouseout', (e) => {
+      const el = refOf(e);
+      if (!el || el !== cur) return;
+      const to = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-item]') : null;
+      if (to !== el) hide();
+    });
+    document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { const el = refOf(e); if (el) show(el, e); else hide(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    window.addEventListener('scroll', hide, { passive: true, capture: true });
+    window.addEventListener('resize', hide);
+  })();
+</script>
+
+<script>
+  // ---------- Tabs ----------
+  (() => {
+    const btns = () => [...document.querySelectorAll('.ah-tab')];
+    const panels = () => [...document.querySelectorAll('.ah-panel')];
+    function open(key, link) {
+      const target = panels().find((p) => p.id === 'tab-' + key);
+      if (!target) return;
+      panels().forEach((p) => { p.hidden = p !== target; });
+      btns().forEach((b) => {
+        const on = b.dataset.tab === key;
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
+      });
+      if (link) dash.setLink('tab-' + key);
+    }
+    btns().forEach((b, i, all) => {
+      b.addEventListener('click', () => open(b.dataset.tab, true));
+      b.addEventListener('keydown', (ev) => {
+        const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        ev.preventDefault();
+        const list = btns(), n = list[(list.indexOf(b) + d + list.length) % list.length];
+        n.focus(); open(n.dataset.tab, true);
+      });
+    });
+    // Open the tab a copied link points at: a tab itself, or a section inside one.
+    const hash = decodeURIComponent((location.hash || '').slice(1));
+    const el = hash && document.getElementById(hash);
+    const panel = el && (el.classList.contains('ah-panel') ? el : el.closest('.ah-panel'));
+    open(panel ? panel.id.slice(4) : (btns()[0] && btns()[0].dataset.tab), false);
+    if (el && panel && el !== panel) requestAnimationFrame(() => el.scrollIntoView());
+    // Print every tab, each on its own page, then put the page back.
+    let before = null;
+    window.addEventListener('beforeprint', () => {
+      if (before) return;
+      before = panels().map((p) => p.hidden);
+      panels().forEach((p) => { p.hidden = false; });
+    });
+    window.addEventListener('afterprint', () => {
+      if (!before) return;
+      panels().forEach((p, i) => { p.hidden = before[i]; });
+      before = null;
+    });
+  })();
+</script>
+
+<p class="site-foot">Updated daily from hourly snapshots collected by GitHub Actions. Data last exported <span data-draw="site-updated">—</span>.</p>
+</main>
+<script>
+  dash.draw('site-updated', (el) => {
+    const d = dash.data('summary');
+    if (d.status === 'ok' && d.data[0]) el.textContent = d.data[0].last + ' ET';
+  });
+</script>
+</body>
+</html>

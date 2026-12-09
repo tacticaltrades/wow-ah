@@ -1,0 +1,10 @@
+ah.db
+ah.db-*
+*.db.gz
+*.log
+refresh/
+site/data/
+.claude/
+wow-ah/
+__pycache__/
+.DS_Store
