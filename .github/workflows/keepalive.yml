@@ -1,0 +1,22 @@
+name: Keep scheduled jobs alive
+
+# GitHub disables scheduled workflows in public repos after 60 days without commits.
+# An empty commit on the 1st of each month resets that clock.
+on:
+  schedule:
+    - cron: "23 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "Keep-alive: $(date -u +%Y-%m-%d)"
+          git push
