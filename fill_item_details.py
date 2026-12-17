@@ -16,7 +16,9 @@ token = open(sys.argv[1]).read().strip()
 COLS = ["inv_type", "slot", "armor", "dps", "speed", "str", "agi", "sta", "int", "spi",
         "sp", "heal", "ap", "rap", "crit", "hit", "scrit", "shit", "mp5", "def", "dodge", "parry", "block",
         "stats", "equip", "classes", "binding", "fetched"]
-db.execute(f"""CREATE TABLE IF NOT EXISTS item_details (id INTEGER PRIMARY KEY, {", ".join(COLS)})""")
+db.execute(f"""CREATE TABLE IF NOT EXISTS item_details (id INTEGER PRIMARY KEY, {", ".join(COLS)}, source TEXT)""")
+if "source" not in [r[1] for r in db.execute("PRAGMA table_info(item_details)")]:
+    db.execute("ALTER TABLE item_details ADD COLUMN source TEXT")   # tables from the first run lack it
 db.commit()
 
 STAT = {"STRENGTH": "str", "AGILITY": "agi", "STAMINA": "sta", "INTELLECT": "int", "SPIRIT": "spi"}
@@ -38,8 +40,12 @@ EQUIP = [
 ]
 
 
-def get(i):
-    req = urllib.request.Request(f"https://us.api.blizzard.com/data/wow/item/{i}?namespace=static-forever-us&locale=en_US",
+# Forever's own item data first; items it lacks (named from elsewhere) are usually in Classic's.
+NAMESPACES = ["static-forever-us", "static-classic1x-us", "static-classic-us"]
+
+
+def get(i, ns):
+    req = urllib.request.Request(f"https://us.api.blizzard.com/data/wow/item/{i}?namespace={ns}&locale=en_US",
                                  headers={"Authorization": f"Bearer {token}"})
     for attempt in range(3):
         try:
@@ -52,6 +58,17 @@ def get(i):
         except Exception:
             time.sleep(2 * (attempt + 1))
     return None          # network trouble: try again next run
+
+
+def fetch(i):
+    """(data, namespace it came from), ({}, 'none') if no namespace has it, or None on network trouble."""
+    for ns in NAMESPACES:
+        d = get(i, ns)
+        if d is None:
+            return None
+        if d:
+            return d, ns
+    return {}, "none"
 
 
 def parse(d):
@@ -95,8 +112,9 @@ def parse(d):
     return row
 
 
+# New items, plus items an earlier run found nowhere before the Classic namespaces were tried (source NULL).
 todo = [r[0] for r in db.execute("""SELECT id FROM items WHERE item_class IN ('Armor', 'Weapon')
-                                    AND id NOT IN (SELECT id FROM item_details)""")]
+                                    AND id NOT IN (SELECT id FROM item_details WHERE inv_type IS NOT NULL OR source IS NOT NULL)""")]
 print(f"{len(todo)} armor/weapon items without details", flush=True)
 budget = float(os.environ.get("DETAILS_BUDGET_SECONDS", "inf"))
 start, rows = time.time(), []
@@ -106,9 +124,10 @@ with ThreadPoolExecutor(8) as ex:
             print("time budget used up; the rest next run")
             break
         chunk = todo[i:i + 400]
-        for iid, d in zip(chunk, ex.map(get, chunk)):
-            if d is not None:
-                rows.append((iid, *parse(d).values()))
-db.executemany(f"INSERT OR REPLACE INTO item_details VALUES ({', '.join('?' * (len(COLS) + 1))})", rows)
+        for iid, got in zip(chunk, ex.map(fetch, chunk)):
+            if got is not None:
+                rows.append((iid, *parse(got[0]).values(), got[1]))
+db.executemany(f"INSERT OR REPLACE INTO item_details VALUES ({', '.join('?' * (len(COLS) + 2))})", rows)
 db.commit()
-print(f"saved details for {len(rows)} items; {sum(1 for r in rows if r[1])} have a slot")
+from collections import Counter
+print(f"saved details for {len(rows)} items; {sum(1 for r in rows if r[1])} have a slot; by source: {dict(Counter(r[-1] for r in rows))}")

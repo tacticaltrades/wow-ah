@@ -1444,22 +1444,22 @@
     // Rough stat weights per role (1 = one point of the role's main stat). wdps: weapon DPS, melee weapons only; rdps: ranged.
     const MELEE = { str: 1, agi: 0.7, sta: 0.3, ap: 0.5, crit: 14, hit: 14, wdps: 3 };
     const ROLES = {
-      Warrior: { DPS: MELEE, Tank: { sta: 1, agi: 0.6, str: 0.4, armor: 0.02, def: 1.5, dodge: 12, parry: 12, block: 6, hit: 6, wdps: 1 } },
+      Warrior: { DPS: MELEE, Tank: { sta: 1, agi: 0.6, str: 0.4, armor: 0.02, barmor: 0.05, def: 1.5, dodge: 12, parry: 12, block: 6, hit: 6, wdps: 1 } },
       Paladin: { Holy: { int: 1, heal: 0.6, mp5: 2, scrit: 10, spi: 0.3, sta: 0.2 },
                  Retribution: { ...MELEE, int: 0.2 },
                  Protection: { sta: 1, def: 1.5, sp: 0.5, int: 0.4, str: 0.3, armor: 0.02, block: 6 } },
       Hunter: { DPS: { agi: 1, int: 0.4, sta: 0.3, ap: 0.5, rap: 0.5, crit: 14, hit: 16, rdps: 4, wdps: 0.3 } },
       Rogue: { DPS: { agi: 1, str: 0.5, sta: 0.3, ap: 0.5, crit: 14, hit: 16, wdps: 3 } },
       Priest: { Healing: { int: 0.8, spi: 0.8, heal: 0.6, mp5: 2, sta: 0.2 },
-                Shadow: { sp: 1, int: 0.4, sta: 0.4, spi: 0.2, shit: 12, scrit: 6 } },
+                Shadow: { sp: 1, shadow: 0.9, int: 0.4, sta: 0.4, spi: 0.2, shit: 12, scrit: 6 } },
       Shaman: { Restoration: { int: 1, heal: 0.6, mp5: 2, scrit: 10, sta: 0.2 },
-                Elemental: { sp: 1, int: 0.5, scrit: 12, shit: 12, mp5: 1, sta: 0.3 },
+                Elemental: { sp: 1, nature: 0.6, fire: 0.3, frost: 0.2, int: 0.5, scrit: 12, shit: 12, mp5: 1, sta: 0.3 },
                 Enhancement: { ...MELEE, int: 0.2 } },
-      Mage: { DPS: { sp: 1, int: 0.5, scrit: 12, shit: 14, sta: 0.3, spi: 0.15 } },
-      Warlock: { DPS: { sp: 1, sta: 0.5, int: 0.35, shit: 14, scrit: 8, spi: 0.15 } },
+      Mage: { DPS: { sp: 1, fire: 0.5, frost: 0.5, arcane: 0.3, int: 0.5, scrit: 12, shit: 14, sta: 0.3, spi: 0.15 } },
+      Warlock: { DPS: { sp: 1, shadow: 0.9, fire: 0.3, sta: 0.5, int: 0.35, shit: 14, scrit: 8, spi: 0.15 } },
       Druid: { Restoration: { int: 0.8, spi: 0.6, heal: 0.6, mp5: 2, sta: 0.2 },
-               Feral: { agi: 1, str: 1, sta: 0.6, ap: 0.5, crit: 14, hit: 14, armor: 0.01 },
-               Balance: { sp: 1, int: 0.5, scrit: 12, shit: 12, spi: 0.3, sta: 0.3 } },
+               Feral: { agi: 1, str: 1, sta: 0.6, ap: 0.5, crit: 14, hit: 14, armor: 0.01, barmor: 0.03 },
+               Balance: { sp: 1, nature: 0.5, arcane: 0.5, int: 0.5, scrit: 12, shit: 12, spi: 0.3, sta: 0.3 } },
     };
     const SLOT = {
       HEAD: 'Head', NECK: 'Neck', SHOULDER: 'Shoulder', CLOAK: 'Back', CHEST: 'Chest', ROBE: 'Chest', BODY: 'Shirt',
@@ -1471,7 +1471,34 @@
     const SLOTS = ['Head', 'Neck', 'Shoulder', 'Back', 'Chest', 'Wrist', 'Hands', 'Waist', 'Legs', 'Feet', 'Finger', 'Trinket',
       'One-hand', 'Main hand', 'Off hand', 'Two-hand', 'Shield', 'Held in off-hand', 'Ranged', 'Relic'];
     const QUALITIES = ['Poor', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-    const STAT_KEYS = ['str', 'agi', 'sta', 'int', 'spi', 'sp', 'heal', 'ap', 'rap', 'crit', 'hit', 'scrit', 'shit', 'mp5', 'def', 'dodge', 'parry', 'block'];
+    const STAT_KEYS = ['str', 'agi', 'sta', 'int', 'spi', 'sp', 'heal', 'ap', 'rap', 'crit', 'hit', 'scrit', 'shit', 'mp5', 'def', 'dodge', 'parry', 'block',
+      'shadow', 'fire', 'frost', 'arcane', 'nature', 'barmor'];
+    // Forever lists many bonuses as plain stat lines ("+8 Spell Power", "+1% Critical Strike") rather than
+    // Classic "Equip:" text. The five base stats already arrive as numbers; these come from the stat text.
+    const STAT_TEXT = {
+      'Spell Power': ['sp', 'heal'], 'Spell Damage': ['sp'], 'Spell Healing': ['heal'], 'Healing': ['heal'],
+      'Attack Power': ['ap'], 'Ranged Attack Power': ['rap'], 'Critical Strike': ['crit', 'scrit'], 'Hit': ['hit', 'shit'],
+      'Dodge': ['dodge'], 'Parry': ['parry'], 'Block': ['block'], 'Defense': ['def'], 'Bonus Armor': ['barmor'],
+      'Shadow Damage': ['shadow'], 'Fire Damage': ['fire'], 'Frost Damage': ['frost'], 'Arcane Damage': ['arcane'], 'Nature Damage': ['nature'],
+    };
+    const PCT = new Set(['Critical Strike', 'Hit', 'Dodge', 'Parry', 'Block']);
+    function statsOf(r) {
+      if (r._s) return r._s;
+      const o = {};
+      STAT_KEYS.forEach((k) => { if (r[k]) o[k] = r[k]; });
+      String(r.stats || '').split(', ').forEach((t) => {
+        const m = /^([+-]?\d+)(%?) (.+)$/.exec(t.trim());
+        if (!m) return;
+        let name = m[3];
+        if (/^Mana Regeneration per \d+ sec/.test(name)) name = 'mp5';
+        const keys = name === 'mp5' ? ['mp5'] : STAT_TEXT[name];
+        // Crit, hit, dodge, parry and block come as ratings ("+14 Critical Strike" was 1% in Classic): about 14 per 1%.
+        const v = Number(m[1]) / (!m[2] && PCT.has(name) ? 14 : 1);
+        (keys || []).forEach((k) => { o[k] = (o[k] || 0) + v; });
+      });
+      r._s = o;
+      return o;
+    }
 
     const KEY = 'ah-class-gear';
     let S;
@@ -1495,7 +1522,8 @@
     function score(r, wts) {
       if (!r.has_details || noFixedStats(r)) return null;
       let s = 0;
-      STAT_KEYS.forEach((k) => { if (r[k] && wts[k]) s += r[k] * wts[k]; });
+      const st = statsOf(r);
+      STAT_KEYS.forEach((k) => { if (st[k] && wts[k]) s += st[k] * wts[k]; });
       if (r.armor && wts.armor) s += r.armor * wts.armor;
       const ranged = slotOf(r) === 'Ranged';
       if (r.dps && r.class === 'Weapon') s += r.dps * ((ranged ? wts.rdps : wts.wdps) || 0);
