@@ -247,3 +247,43 @@ seen_names = set()
 rows = [r for r in sorted(rows, key=lambda r: -((r["sold_per_hr"] or 0) * r["price_g"]))
         if not (r["item"] in seen_names or seen_names.add(r["item"]))]
 write("item_info", rows)
+
+# Classes page: armor and weapons listed in the last 7 days, with slot and stats from item_details
+# (fill_item_details.py). Gear sells slowly, so price is the 7-day median and "now" the latest listing.
+import sqlite3
+_db = sqlite3.connect(os.path.join(HERE, "ah.db"))
+try:
+    det = pd.read_sql("SELECT * FROM item_details", _db).set_index("id")
+except Exception:
+    det = pd.DataFrame()
+_db.close()
+# Misc armor (rings, necks, trinkets, held items) stays; cosmetics, fishing poles and misc weapons go.
+gear = items[items.item_class.isin(["Armor", "Weapon"]) & items["name"].notna()
+             & ~items.item_subclass.isin(["Cosmetic", "Fishing Pole"])
+             & ~((items.item_class == "Weapon") & (items.item_subclass == "Miscellaneous"))]
+gear = gear[gear.index.isin(wk.item_id.unique())]
+gw = wk[wk.item_id.isin(gear.index)].groupby("item_id")
+gstats = pd.DataFrame({"price_g": gw.market_price.median(), "listed": gw.quantity.mean(),
+                       "sold_per_day": gw.vanished_qty.mean() * 24})
+NUM = ["armor", "dps", "speed", "str", "agi", "sta", "int", "spi", "sp", "heal", "ap", "rap", "crit", "hit",
+       "scrit", "shit", "mp5", "def", "dodge", "parry", "block"]
+num = lambda v: None if v is None or pd.isna(v) else float(v)
+grows = []
+for iid, r in gear.iterrows():
+    s = gstats.loc[iid]
+    d = det.loc[iid] if len(det) and iid in det.index else None
+    row = {"item": r["name"], "quality": r.quality, "class": r.item_class, "type": r.item_subclass,
+           "level": None if pd.isna(r.level) else int(r.level),
+           "req_level": None if pd.isna(r.required_level) else int(r.required_level),
+           "price_g": num(s.price_g), "now_min_g": num(last.min_price.get(iid)) if iid in last.index else None,
+           "listed_now": int(last.quantity.get(iid)) if iid in last.index and pd.notna(last.quantity.get(iid)) else 0,
+           "listed": num(s.listed), "sold_per_day": num(s.sold_per_day),
+           "inv_type": None, "slot": None, "stats": None, "equip": None, "classes": None, "binding": None, "has_details": False}
+    if d is not None and d.fetched:
+        row.update({k: d[k] if isinstance(d[k], str) else None for k in ["inv_type", "slot", "stats", "equip", "classes", "binding"]})
+        row.update({k: num(d[k]) for k in NUM})
+        row["has_details"] = bool(d.inv_type)
+    grows.append(row)
+seen_names = set()
+grows = [r for r in sorted(grows, key=lambda r: -(r["listed_now"] or 0)) if not (r["item"] in seen_names or seen_names.add(r["item"]))]
+write("class_gear", grows)

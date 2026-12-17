@@ -31,7 +31,7 @@ jobs:
         run: ci/db.sh download
       - name: Name newly seen items
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           WOWHEAD_BUDGET_SECONDS: "300"
           BLIZZ_ID: ${{ secrets.BLIZZ_ID }}
@@ -39,6 +39,7 @@ jobs:
         run: |
           python3 -c "import ah_collector as c; open('/tmp/token','w').write(c.get_token())"
           python3 fill_item_names.py /tmp/token
+          DETAILS_BUDGET_SECONDS=240 python3 fill_item_details.py /tmp/token || echo "item details failed; Classes page uses what it has"
           rm -f /tmp/token
       - name: Save database and daily backup
         run: |

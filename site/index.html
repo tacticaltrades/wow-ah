@@ -178,6 +178,13 @@
     .ah-tab { padding: 8px 12px; }
   }
   @media print { .ah-tabbar { display: none; } .ah-section, .ah-head { break-inside: avoid; } }
+  /* Classes tab */
+  .ah-lvl { width: 5.5em; }
+  .ah-check { display: inline-flex; align-items: center; gap: 6px; }
+  .ah-cap { font-size: var(--cds-font-size-caption); }
+  .ah .q-poor { color: #8a8a8a; } .ah .q-common { color: var(--color-fg); } .ah .q-uncommon { color: #1a9e1a; }
+  .ah .q-rare { color: #2f6fe0; } .ah .q-epic { color: #9a3fe0; } .ah .q-legendary { color: #e07a00; }
+  .ah-seg button[aria-pressed="true"][class^="q-"] { color: var(--color-bg); }
 </style>
 
 <div class="ah">
@@ -194,6 +201,7 @@
     <button type="button" class="ah-tab" role="tab" id="tabbtn-deals" data-tab="deals" aria-controls="tab-deals" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Deals</span></button>
     <button type="button" class="ah-tab" role="tab" id="tabbtn-professions" data-tab="professions" aria-controls="tab-professions" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Professions</span></button>
     <button type="button" class="ah-tab" role="tab" id="tabbtn-items" data-tab="items" aria-controls="tab-items" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Items</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-classes" data-tab="classes" aria-controls="tab-classes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Classes</span></button>
   </nav>
   <div class="ah-liq">
     <label for="min-sold">Hide items that sell</label>
@@ -534,6 +542,50 @@
             </table>
           </div>
         </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-classes" aria-labelledby="tabbtn-classes" hidden>
+    <header class="ah-panel-intro"><h2>Classes</h2><p>Armor and weapons on the AH that your class can use, ranked by the stats your role wants.</p></header>
+    <section class="ah-section" id="class-gear">
+      <h2>Gear for your class</h2>
+      <p class="ah-note">Pick a class and role, then narrow by slot, level and quality. "Stat score" is a rough weighting of each item's stats and equip effects for that role. Use it to compare items, not as exact theorycrafting. Price is the 7-day median; "Lowest now" is the cheapest listing in the latest snapshot. Gear sells slowly, so "Hide items that sell" at the top doesn't apply here.</p>
+      <div class="ah-controls">
+        <label for="cg-class">Class</label>
+        <select id="cg-class" class="dash-select"></select>
+        <label for="cg-role">Role</label>
+        <select id="cg-role" class="dash-select"></select>
+        <label for="cg-slot">Slot</label>
+        <select id="cg-slot" class="dash-select"></select>
+      </div>
+      <div class="ah-controls">
+        <label for="cg-lo">Required level</label>
+        <input id="cg-lo" class="ah-input ah-lvl" type="number" min="1" max="60" inputmode="numeric">
+        <label for="cg-hi">to</label>
+        <input id="cg-hi" class="ah-input ah-lvl" type="number" min="1" max="60" inputmode="numeric">
+        <label for="cg-sort">Sort by</label>
+        <select id="cg-sort" class="dash-select">
+          <option value="score">Best stats</option>
+          <option value="value">Best stats per gold</option>
+          <option value="cheap">Cheapest</option>
+          <option value="level">Highest level</option>
+          <option value="listed">Most listed</option>
+        </select>
+        <input id="cg-search" class="ah-input" type="search" placeholder="Search items" aria-label="Search items">
+      </div>
+      <div class="ah-controls">
+        <span class="ah-muted ah-cap">Quality</span>
+        <div class="ah-seg" id="cg-quality" role="group" aria-label="Quality"></div>
+        <label class="ah-check"><input type="checkbox" id="cg-now"> Listed right now</label>
+        <label class="ah-check"><input type="checkbox" id="cg-fit"> Hide items with no stats for this role</label>
+      </div>
+      <p class="ah-note" data-draw="cg-count">—</p>
+      <div class="ah-tablewrap">
+        <table data-source="class_gear" data-row-key="item">
+          <thead><tr><th>Item</th><th>Slot</th><th class="r">Req</th><th class="r">Stat score</th><th class="r">Price</th><th class="r">Lowest now</th><th class="r">Listed now</th><th class="r">Sold/day</th></tr></thead>
+          <tbody data-draw="cg-table"></tbody>
+        </table>
       </div>
     </section>
   </div>
@@ -1361,6 +1413,197 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
     window.addEventListener('scroll', hide, { passive: true, capture: true });
     window.addEventListener('resize', hide);
+  })();
+</script>
+
+<script>
+  // ---------- Classes: gear each class can use, ranked by rough stat weights ----------
+  (() => {
+    const A = window.AH;
+    const ALL = ['Warrior', 'Paladin', 'Hunter', 'Rogue', 'Priest', 'Shaman', 'Mage', 'Warlock', 'Druid'];
+    // Classic armor proficiencies. Mail (Hunter, Shaman) and plate (Warrior, Paladin) come at level 40.
+    const ARMOR = {
+      Cloth: ALL, Miscellaneous: ALL,
+      Leather: ['Warrior', 'Paladin', 'Hunter', 'Rogue', 'Shaman', 'Druid'],
+      Mail: ['Warrior', 'Paladin', 'Hunter', 'Shaman'], Plate: ['Warrior', 'Paladin'],
+      Shield: ['Warrior', 'Paladin', 'Shaman'], Libram: ['Paladin'], Idol: ['Druid'], Totem: ['Shaman'],
+    };
+    const AT40 = { Mail: ['Hunter', 'Shaman'], Plate: ['Warrior', 'Paladin'] };
+    // Classic weapon skills a trainer teaches: [one-handed, two-handed].
+    const WEAPON = {
+      Sword: [['Warrior', 'Paladin', 'Hunter', 'Rogue', 'Mage', 'Warlock'], ['Warrior', 'Paladin', 'Hunter']],
+      Axe: [['Warrior', 'Paladin', 'Hunter', 'Shaman'], ['Warrior', 'Paladin', 'Hunter', 'Shaman']],
+      Mace: [['Warrior', 'Paladin', 'Rogue', 'Priest', 'Shaman', 'Druid'], ['Warrior', 'Paladin', 'Shaman', 'Druid']],
+      Dagger: [['Warrior', 'Hunter', 'Rogue', 'Priest', 'Shaman', 'Mage', 'Warlock', 'Druid']],
+      'Fist Weapon': [['Warrior', 'Hunter', 'Rogue', 'Shaman', 'Druid']],
+      Staff: [[], ['Warrior', 'Hunter', 'Priest', 'Shaman', 'Mage', 'Warlock', 'Druid']],
+      Polearm: [[], ['Warrior', 'Paladin', 'Hunter']],
+      Bow: [['Warrior', 'Hunter', 'Rogue']], Crossbow: [['Warrior', 'Hunter', 'Rogue']], Gun: [['Warrior', 'Hunter', 'Rogue']],
+      Thrown: [['Warrior', 'Hunter', 'Rogue']], Wand: [['Priest', 'Mage', 'Warlock']],
+    };
+    // Rough stat weights per role (1 = one point of the role's main stat). wdps: weapon DPS, melee weapons only; rdps: ranged.
+    const MELEE = { str: 1, agi: 0.7, sta: 0.3, ap: 0.5, crit: 14, hit: 14, wdps: 3 };
+    const ROLES = {
+      Warrior: { DPS: MELEE, Tank: { sta: 1, agi: 0.6, str: 0.4, armor: 0.02, def: 1.5, dodge: 12, parry: 12, block: 6, hit: 6, wdps: 1 } },
+      Paladin: { Holy: { int: 1, heal: 0.6, mp5: 2, scrit: 10, spi: 0.3, sta: 0.2 },
+                 Retribution: { ...MELEE, int: 0.2 },
+                 Protection: { sta: 1, def: 1.5, sp: 0.5, int: 0.4, str: 0.3, armor: 0.02, block: 6 } },
+      Hunter: { DPS: { agi: 1, int: 0.4, sta: 0.3, ap: 0.5, rap: 0.5, crit: 14, hit: 16, rdps: 4, wdps: 0.3 } },
+      Rogue: { DPS: { agi: 1, str: 0.5, sta: 0.3, ap: 0.5, crit: 14, hit: 16, wdps: 3 } },
+      Priest: { Healing: { int: 0.8, spi: 0.8, heal: 0.6, mp5: 2, sta: 0.2 },
+                Shadow: { sp: 1, int: 0.4, sta: 0.4, spi: 0.2, shit: 12, scrit: 6 } },
+      Shaman: { Restoration: { int: 1, heal: 0.6, mp5: 2, scrit: 10, sta: 0.2 },
+                Elemental: { sp: 1, int: 0.5, scrit: 12, shit: 12, mp5: 1, sta: 0.3 },
+                Enhancement: { ...MELEE, int: 0.2 } },
+      Mage: { DPS: { sp: 1, int: 0.5, scrit: 12, shit: 14, sta: 0.3, spi: 0.15 } },
+      Warlock: { DPS: { sp: 1, sta: 0.5, int: 0.35, shit: 14, scrit: 8, spi: 0.15 } },
+      Druid: { Restoration: { int: 0.8, spi: 0.6, heal: 0.6, mp5: 2, sta: 0.2 },
+               Feral: { agi: 1, str: 1, sta: 0.6, ap: 0.5, crit: 14, hit: 14, armor: 0.01 },
+               Balance: { sp: 1, int: 0.5, scrit: 12, shit: 12, spi: 0.3, sta: 0.3 } },
+    };
+    const SLOT = {
+      HEAD: 'Head', NECK: 'Neck', SHOULDER: 'Shoulder', CLOAK: 'Back', CHEST: 'Chest', ROBE: 'Chest', BODY: 'Shirt',
+      TABARD: 'Tabard', WRIST: 'Wrist', HAND: 'Hands', WAIST: 'Waist', LEGS: 'Legs', FEET: 'Feet', FINGER: 'Finger',
+      TRINKET: 'Trinket', WEAPON: 'One-hand', WEAPONMAINHAND: 'Main hand', WEAPONOFFHAND: 'Off hand',
+      TWOHWEAPON: 'Two-hand', SHIELD: 'Shield', HOLDABLE: 'Held in off-hand', RANGED: 'Ranged', RANGEDRIGHT: 'Ranged',
+      THROWN: 'Ranged', RELIC: 'Relic',
+    };
+    const SLOTS = ['Head', 'Neck', 'Shoulder', 'Back', 'Chest', 'Wrist', 'Hands', 'Waist', 'Legs', 'Feet', 'Finger', 'Trinket',
+      'One-hand', 'Main hand', 'Off hand', 'Two-hand', 'Shield', 'Held in off-hand', 'Ranged', 'Relic'];
+    const QUALITIES = ['Poor', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+    const STAT_KEYS = ['str', 'agi', 'sta', 'int', 'spi', 'sp', 'heal', 'ap', 'rap', 'crit', 'hit', 'scrit', 'shit', 'mp5', 'def', 'dodge', 'parry', 'block'];
+
+    const KEY = 'ah-class-gear';
+    let S;
+    try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+    S = Object.assign({ cls: 'Warrior', role: 'DPS', slot: '', lo: 1, hi: 60, sort: 'score', q: ['Uncommon', 'Rare', 'Epic', 'Legendary'], now: true, fit: true, search: '' }, S || {});
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...S, search: '' })); } catch (e) { /* per-viewer convenience only */ } };
+    const redraw = () => { save(); dash.draw('cg-table'); dash.draw('cg-count'); };
+
+    const slotOf = (r) => (r.inv_type ? SLOT[r.inv_type] || r.slot : null);
+    const isTwoHand = (r) => r.inv_type === 'TWOHWEAPON' || r.type === 'Staff' || r.type === 'Polearm';
+    function canUse(r, cls) {
+      if (r.classes && !r.classes.split(',').includes(cls)) return false;
+      if (r.class === 'Armor') return (ARMOR[r.type] || []).includes(cls);
+      const w = WEAPON[r.type];
+      if (!w) return false;
+      if (w.length === 1) return w[0].includes(cls);
+      if (!r.inv_type && r.type !== 'Staff' && r.type !== 'Polearm') return w[0].includes(cls) || w[1].includes(cls);   // hand not known yet
+      return (isTwoHand(r) ? w[1] : w[0]).includes(cls);
+    }
+    const noFixedStats = (r) => r.has_details && !r.stats && !r.equip && (r.quality === 'Uncommon' || r.quality === 'Rare');
+    function score(r, wts) {
+      if (!r.has_details || noFixedStats(r)) return null;
+      let s = 0;
+      STAT_KEYS.forEach((k) => { if (r[k] && wts[k]) s += r[k] * wts[k]; });
+      if (r.armor && wts.armor) s += r.armor * wts.armor;
+      const ranged = slotOf(r) === 'Ranged';
+      if (r.dps && r.class === 'Weapon') s += r.dps * ((ranged ? wts.rdps : wts.wdps) || 0);
+      return s;
+    }
+
+    // Controls
+    const $ = (id) => document.getElementById(id);
+    const fillSel = (sel, opts, val) => { sel.replaceChildren(...opts.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; })); sel.value = val; };
+    if (!ROLES[S.cls]) S.cls = 'Warrior';
+    if (!ROLES[S.cls][S.role]) S.role = Object.keys(ROLES[S.cls])[0];
+    fillSel($('cg-class'), ALL.map((c) => [c, c]), S.cls);
+    const fillRoles = () => fillSel($('cg-role'), Object.keys(ROLES[S.cls]).map((r) => [r, r]), S.role);
+    fillRoles();
+    fillSel($('cg-slot'), [['', 'All slots'], ['weapons', 'All weapons'], ...SLOTS.map((s) => [s, s])], S.slot);
+    $('cg-lo').value = S.lo; $('cg-hi').value = S.hi; $('cg-sort').value = S.sort;
+    $('cg-now').checked = S.now; $('cg-fit').checked = S.fit;
+    const qBox = $('cg-quality');
+    QUALITIES.forEach((q) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = q; b.className = 'q-' + q.toLowerCase();
+      b.setAttribute('aria-pressed', S.q.includes(q) ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        S.q = S.q.includes(q) ? S.q.filter((x) => x !== q) : [...S.q, q];
+        b.setAttribute('aria-pressed', S.q.includes(q) ? 'true' : 'false');
+        redraw();
+      });
+      qBox.appendChild(b);
+    });
+    $('cg-class').addEventListener('change', (e) => { S.cls = e.target.value; S.role = Object.keys(ROLES[S.cls])[0]; fillRoles(); redraw(); });
+    $('cg-role').addEventListener('change', (e) => { S.role = e.target.value; redraw(); });
+    $('cg-slot').addEventListener('change', (e) => { S.slot = e.target.value; redraw(); });
+    $('cg-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
+    const lvl = (v, d) => { const n = parseInt(v, 10); return isFinite(n) ? Math.min(60, Math.max(1, n)) : d; };
+    $('cg-lo').addEventListener('change', (e) => { S.lo = lvl(e.target.value, 1); e.target.value = S.lo; redraw(); });
+    $('cg-hi').addEventListener('change', (e) => { S.hi = lvl(e.target.value, 60); e.target.value = S.hi; redraw(); });
+    $('cg-now').addEventListener('change', (e) => { S.now = e.target.checked; redraw(); });
+    $('cg-fit').addEventListener('change', (e) => { S.fit = e.target.checked; redraw(); });
+    let st;
+    $('cg-search').addEventListener('input', (e) => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value.trim().toLowerCase(); redraw(); }, 150); });
+
+    let last = { shown: 0, total: 0, details: true };
+    function pick(rows) {
+      const wts = ROLES[S.cls][S.role];
+      const lo = Math.min(S.lo, S.hi), hi = Math.max(S.lo, S.hi);
+      const out = [];
+      rows.forEach((r) => {
+        if (!S.q.includes(r.quality)) return;
+        if (S.now && !r.listed_now) return;
+        const req = r.req_level || 1;
+        if (req < lo || req > hi) return;
+        if (!canUse(r, S.cls)) return;
+        const slot = slotOf(r);
+        if (S.slot === 'weapons' ? r.class !== 'Weapon' : S.slot && slot !== S.slot) return;
+        if (S.search && !r.item.toLowerCase().includes(S.search)) return;
+        const sc = score(r, wts);
+        if (S.fit && sc === 0) return;
+        out.push({ r, slot, sc, price: r.now_min_g ?? r.price_g });
+      });
+      const val = (x) => (x.sc != null && x.price > 0 ? x.sc / x.price : -1);
+      const by = {
+        score: (a, b) => (b.sc ?? -1) - (a.sc ?? -1) || a.price - b.price,
+        value: (a, b) => val(b) - val(a),
+        cheap: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
+        level: (a, b) => (b.r.req_level || 0) - (a.r.req_level || 0) || (b.sc ?? -1) - (a.sc ?? -1),
+        listed: (a, b) => (b.r.listed_now || 0) - (a.r.listed_now || 0),
+      }[S.sort];
+      out.sort(by);
+      return out;
+    }
+    const COLS = 8;
+    dash.draw('cg-table', (el) => {
+      const rows = A.rowsOr(el, 'class_gear', A.tableMsg(COLS));
+      if (!rows) return;
+      const all = pick(rows), shown = all.slice(0, 150);
+      last = { shown: shown.length, total: all.length, details: rows.some((r) => r.has_details) };
+      dash.draw('cg-count');
+      if (!shown.length) return A.tableMsg(COLS)(el, 'Nothing matches. Try more qualities, a wider level range, or untick "Listed right now".');
+      el.replaceChildren(...shown.map(({ r, slot, sc, price }) => {
+        const tr = document.createElement('tr');
+        const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
+        const name = td('', 'name');
+        const n = document.createElement('span'); n.textContent = r.item; n.className = 'q-' + String(r.quality || '').toLowerCase(); A.ref(n, r.item);
+        name.appendChild(n);
+        const at40 = (AT40[r.type] || []).includes(S.cls) && (r.req_level || 0) < 40 ? ' · wearable from 40' : '';
+        const detail = noFixedStats(r) ? 'Random bonus ("of the …"): stats vary by listing'
+          : [r.dps ? A.g(r.dps, 1) + ' DPS' : null, r.armor ? r.armor + ' armor' : null, r.stats, r.equip && r.equip.replace(/Equip: /g, '')].filter(Boolean).join(' · ');
+        if (detail || at40 || r.binding) {
+          const m = document.createElement('span'); m.className = 'ah-mats';
+          m.textContent = (detail || '') + at40 + (r.binding === 'Binds when picked up' ? ' · BoP' : '');
+          name.appendChild(m);
+        }
+        td((slot || '—') + ' · ' + r.type);
+        td(r.req_level || '—', 'r');
+        td(sc == null ? '—' : d3.format(',.0f')(sc), 'r');
+        td(gold(r.price_g), 'r');
+        td(gold(r.now_min_g), 'r');
+        td(r.listed_now ? d3.format(',')(r.listed_now) : '—', 'r');
+        td(r.sold_per_day == null ? '—' : A.g(r.sold_per_day, 1), 'r');
+        return tr;
+      }));
+    });
+    dash.draw('cg-count', (el) => {
+      const d = dash.data('class_gear');
+      if (d.status !== 'ok') { el.textContent = '—'; return; }
+      const role = Object.keys(ROLES[S.cls]).length > 1 ? S.role + ' ' : '';
+      el.textContent = `${d3.format(',')(last.total)} items for a ${role}${S.cls}` + (last.total > last.shown ? `, showing the top ${last.shown}.` : '.') +
+        (last.details ? '' : ' Slots and stats appear after the next daily update; until then items are matched by armor and weapon type only.');
+    });
   })();
 </script>
 
