@@ -11,7 +11,7 @@ Run:
   python3 ah_collector.py
 Uses only the Python standard library.
 """
-import base64, gzip, json, os, sqlite3, sys, time, urllib.parse, urllib.request
+import base64, gzip, json, os, sqlite3, sys, time, urllib.error, urllib.parse, urllib.request
 from email.utils import parsedate_to_datetime
 
 REGION = "us"
@@ -164,28 +164,52 @@ def collect_house(db, token, house_id, name):
     print(f"  {house_id} {name}: {len(current)} auctions, {len(by_item)} items")
 
 
+STALE_HOURS = 36   # GitHub delays scheduled runs by up to ~20h, so only a gap longer than this is a failure
+
+
+def fail(msg):
+    # A non-zero exit turns the GitHub run red, and GitHub emails a failed scheduled run.
+    print(f"{time.strftime('%Y-%m-%d %H:%M')} — FAILED: {msg}")
+    sys.exit(1)
+
+
 def main():
     db = sqlite3.connect(DB_PATH, timeout=60)   # wait out brief locks from analysis scripts
     init_db(db)
     try:
         token = get_token()
         index, _ = api_get(f"/data/wow/ruleset/{RULESET}/auctions/", token)
-    except urllib.error.URLError as e:
-        # Network/DNS down or Blizzard unreachable: one line instead of a traceback.
-        reason = getattr(e, "reason", e)
-        print(f"{time.strftime('%Y-%m-%d %H:%M')} — SKIPPED, network error: {reason}")
+    except urllib.error.HTTPError as e:
+        # Blizzard answered with an error: that won't fix itself, so fail loudly.
         db.close()
-        return
-    houses = [h for h in index.get("auctions", []) if h["id"] in HOUSE_IDS]
-    print(f"{time.strftime('%Y-%m-%d %H:%M')} — {len(houses)} houses")
-    for h in houses:
-        db.execute("INSERT OR REPLACE INTO houses VALUES (?,?)", (h["id"], h["name"]))
-        try:
-            collect_house(db, token, h["id"], h["name"])
-        except Exception as e:
-            print(f"  {h['id']} failed: {e}")
-    db.commit()
+        body = e.read()[:300].decode("utf-8", "replace")
+        hint = " Blizzard rejected the credentials: renew BLIZZ_SECRET (or BLIZZ_ID) in the repo's secrets." if e.code in (401, 403) else ""
+        fail(f"HTTP {e.code} from {e.url.split('?')[0]}.{hint} Response: {body}")
+    except urllib.error.URLError as e:
+        # Network/DNS down or Blizzard unreachable: usually passes, so skip this hour (the staleness check below catches a long outage).
+        print(f"{time.strftime('%Y-%m-%d %H:%M')} — SKIPPED, network error: {getattr(e, 'reason', e)}")
+        index = None
+    failed = []
+    if index is not None:
+        houses = [h for h in index.get("auctions", []) if h["id"] in HOUSE_IDS]
+        print(f"{time.strftime('%Y-%m-%d %H:%M')} — {len(houses)} houses")
+        if len(houses) < len(HOUSE_IDS):
+            failed.append(f"houses {sorted(HOUSE_IDS - {h['id'] for h in houses})} missing from Blizzard's auction index")
+        for h in houses:
+            db.execute("INSERT OR REPLACE INTO houses VALUES (?,?)", (h["id"], h["name"]))
+            try:
+                collect_house(db, token, h["id"], h["name"])
+            except Exception as e:
+                print(f"  {h['id']} failed: {e}")
+                failed.append(f"house {h['id']}: {e}")
+        db.commit()
+    newest = db.execute("SELECT max(ts) FROM snapshots").fetchone()[0] or 0
     db.close()
+    age_h = (time.time() - newest) / 3600
+    if age_h > STALE_HOURS:
+        failed.append(f"newest snapshot is {age_h:.0f} hours old")
+    if failed:
+        fail("; ".join(failed))
 
 
 if __name__ == "__main__":
