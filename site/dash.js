@@ -4,7 +4,7 @@
 (() => {
   const DATASETS = ['summary', 'hourly', 'category_index', 'daily_market', 'movers', 'fast_gold',
     'fast_turnover', 'underpriced', 'alerts', 'swings', 'sell_timing', 'item_history', 'prof_raw',
-    'prof_crafts', 'prof_uses', 'prof_patterns', 'arbitrage', 'item_info', 'class_gear'];
+    'prof_crafts', 'prof_uses', 'prof_patterns', 'arbitrage', 'item_info', 'class_gear', 'disenchant'];
   const state = new Map(DATASETS.map((id) => [id, { status: 'loading', data: null }]));
   const calcs = new Map();
   const draws = new Map();

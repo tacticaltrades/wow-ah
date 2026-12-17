@@ -202,6 +202,8 @@
     <button type="button" class="ah-tab" role="tab" id="tabbtn-professions" data-tab="professions" aria-controls="tab-professions" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Professions</span></button>
     <button type="button" class="ah-tab" role="tab" id="tabbtn-items" data-tab="items" aria-controls="tab-items" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Items</span></button>
     <button type="button" class="ah-tab" role="tab" id="tabbtn-classes" data-tab="classes" aria-controls="tab-classes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Classes</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-disenchant" data-tab="disenchant" aria-controls="tab-disenchant" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 18.5 12 15.6 7 18.5l1.4-5.7L4 9l5.8-.7z"/></svg><span>Disenchant</span></button>
+    <button type="button" class="ah-tab" role="tab" id="tabbtn-twink" data-tab="twink" aria-controls="tab-twink" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5l6 6-9 9H5.5v-6z"/><path d="M4 20l3-3"/></svg><span>Twink Gear</span></button>
   </nav>
   <div class="ah-liq">
     <label for="min-sold">Hide items that sell</label>
@@ -551,6 +553,7 @@
     <section class="ah-section" id="class-gear">
       <h2>Gear for your class</h2>
       <p class="ah-note">Pick a class and role, then narrow by slot, level and quality. "Stat score" is a rough weighting of each item's stats and equip effects for that role. Use it to compare items, not as exact theorycrafting. Price is the 7-day median; "Lowest now" is the cheapest listing in the latest snapshot. Gear sells slowly, so "Hide items that sell" at the top doesn't apply here.</p>
+      <p class="ah-note">Deals: "below vendor price" means buying the cheapest listing and selling it to any vendor is instant profit. "Flip" means the cheapest listing is at least 15% under the item's 7-day median, so relisting near the median should profit after the 5% AH cut. Set "Sells at least" so you only flip items that actually move. Choose "Any class" to see deals on all gear. Prices are from the latest snapshot when the page was updated, so cheap listings may be gone already.</p>
       <div class="ah-controls">
         <label for="cg-class">Class</label>
         <select id="cg-class" class="dash-select"></select>
@@ -567,6 +570,7 @@
         <label for="cg-sort">Sort by</label>
         <select id="cg-sort" class="dash-select">
           <option value="score">Best stats</option>
+          <option value="deal">Biggest deal</option>
           <option value="value">Best stats per gold</option>
           <option value="cheap">Cheapest</option>
           <option value="level">Highest level</option>
@@ -580,11 +584,97 @@
         <label class="ah-check"><input type="checkbox" id="cg-now"> Listed right now</label>
         <label class="ah-check"><input type="checkbox" id="cg-fit"> Hide items with no stats for this role</label>
       </div>
+      <div class="ah-controls">
+        <label for="cg-deal">Deals</label>
+        <select id="cg-deal" class="dash-select">
+          <option value="">All items</option>
+          <option value="vendor">Listed below vendor price</option>
+          <option value="flip">Listed well below its usual price (flip)</option>
+        </select>
+        <label for="cg-minsold">Sells at least</label>
+        <select id="cg-minsold" class="dash-select">
+          <option value="0">any amount</option><option value="0.5">1 every 2 days</option><option value="1">1 a day</option>
+          <option value="3">3 a day</option><option value="10">10 a day</option>
+        </select>
+      </div>
       <p class="ah-note" data-draw="cg-count">—</p>
       <div class="ah-tablewrap">
         <table data-source="class_gear" data-row-key="item">
-          <thead><tr><th>Item</th><th>Slot</th><th class="r">Req</th><th class="r">Stat score</th><th class="r">Price</th><th class="r">Lowest now</th><th class="r">Listed now</th><th class="r">Sold/day</th></tr></thead>
+          <thead><tr><th>Item</th><th>Slot</th><th class="r">Req</th><th class="r">Stat score</th><th class="r">Price</th><th class="r">Lowest now</th><th class="r">Listed now</th><th class="r">Sold/day</th><th class="r">Vendor</th><th class="r">Deal</th></tr></thead>
           <tbody data-draw="cg-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-disenchant" aria-labelledby="tabbtn-disenchant" hidden>
+    <header class="ah-panel-intro"><h2>Disenchant</h2><p>Armor and weapons listed for less than the enchanting materials they break into.</p></header>
+    <div class="ah-tiles">
+      <div class="ah-tile"><span class="ah-tile-label">Profitable now</span><span class="ah-tile-value" data-draw="de-n">—</span><span class="ah-tile-note">items at your skill and filters</span></div>
+      <div class="ah-tile"><span class="ah-tile-label">Best single item</span><span class="ah-tile-value" data-draw="de-best">—</span><span class="ah-tile-note" data-draw="de-best-name">—</span></div>
+      <div class="ah-tile"><span class="ah-tile-label">Buy one of each</span><span class="ah-tile-value" data-draw="de-sum">—</span><span class="ah-tile-note">expected profit from the cheapest listing of each</span></div>
+    </div>
+    <section class="ah-section" id="disenchant-list">
+      <h2>Buy to disenchant</h2>
+      <p class="ah-note">"Disenchant value" is the average you'd get from many disenchants: the standard Classic disenchant results for the item's quality and level, with each material at its 72-hour AH median, less the 5% AH cut. One green gives dust <i>or</i> an essence <i>or</i> rarely a shard, so single results swing a lot; blues and epics are steadier. Profit is against the cheapest listing in the latest snapshot (one unit), which may be gone by now. The enchanting skill needed is approximate.</p>
+      <div class="ah-controls">
+        <label for="de-skill">Your enchanting skill</label>
+        <input id="de-skill" class="ah-input ah-lvl" type="number" min="1" max="300" inputmode="numeric">
+        <label for="de-min">Minimum profit</label>
+        <select id="de-min" class="dash-select">
+          <option value="0">any profit</option><option value="0.1">10 silver</option><option value="0.5">50 silver</option>
+          <option value="1">1 gold</option><option value="5">5 gold</option><option value="20">20 gold</option>
+        </select>
+        <label for="de-sort">Sort by</label>
+        <select id="de-sort" class="dash-select">
+          <option value="profit">Profit per item</option><option value="margin">Margin</option><option value="cheap">Cheapest</option><option value="listed">Most listed</option>
+        </select>
+        <input id="de-search" class="ah-input" type="search" placeholder="Search items" aria-label="Search items">
+      </div>
+      <div class="ah-controls">
+        <span class="ah-muted ah-cap">Quality</span>
+        <div class="ah-seg" id="de-quality" role="group" aria-label="Quality"></div>
+        <label class="ah-check"><input type="checkbox" id="de-all"> Show unprofitable items too</label>
+      </div>
+      <p class="ah-note" data-draw="de-count">—</p>
+      <div class="ah-tablewrap">
+        <table data-source="disenchant" data-row-key="item">
+          <thead><tr><th>Item</th><th class="r">Item level</th><th class="r">Skill</th><th class="r">Lowest now</th><th class="r">7-day price</th><th class="r">Disenchant value</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">Listed now</th></tr></thead>
+          <tbody data-draw="de-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="ah-panel" role="tabpanel" id="tab-twink" aria-labelledby="tabbtn-twink" hidden>
+    <header class="ah-panel-intro"><h2>Twink Gear</h2><p>The strongest gear for low-level PvP brackets, and whether players pay extra for it here.</p></header>
+    <section class="ah-section" id="twink-gear">
+      <h2>Best gear by bracket</h2>
+      <p class="ah-note">Twinks are characters kept at the top of a battleground bracket (19, 29, 39, 49) in the best gear they can wear, and they pay well for it. Each bracket lists gear its top level can wear, ranked by a rough stat score for the role you pick. "Premium" compares the item's 7-day price with similar items (same slot and quality, within 3 required levels): well above 1× means buyers pay extra, a sign of twink demand. "Below usual" flags a cheap listing right now, at least 20% under its own 7-day median.</p>
+      <div class="ah-controls">
+        <span class="ah-muted ah-cap">Bracket</span>
+        <div class="ah-seg" id="tw-bracket" role="group" aria-label="Bracket"></div>
+        <label for="tw-role">Stats for</label>
+        <select id="tw-role" class="dash-select"></select>
+        <label for="tw-slot">Slot</label>
+        <select id="tw-slot" class="dash-select"></select>
+      </div>
+      <div class="ah-controls">
+        <label for="tw-sort">Sort by</label>
+        <select id="tw-sort" class="dash-select">
+          <option value="score">Best stats</option><option value="premium">Highest premium</option><option value="cheapnow">Most below usual now</option>
+          <option value="value">Best stats per gold</option><option value="cheap">Cheapest</option>
+        </select>
+        <span class="ah-muted ah-cap">Quality</span>
+        <div class="ah-seg" id="tw-quality" role="group" aria-label="Quality"></div>
+        <label class="ah-check"><input type="checkbox" id="tw-now"> Listed right now</label>
+        <label class="ah-check"><input type="checkbox" id="tw-deals"> Only below usual now</label>
+      </div>
+      <p class="ah-note" data-draw="tw-count">—</p>
+      <div class="ah-tablewrap">
+        <table data-source="class_gear" data-row-key="item">
+          <thead><tr><th>Item</th><th>Slot</th><th class="r">Req</th><th class="r">Stat score</th><th class="r">Price</th><th class="r">Premium</th><th class="r">Lowest now</th><th class="r">Below usual</th><th class="r">Listed now</th><th class="r">Sold/day</th></tr></thead>
+          <tbody data-draw="tw-table"></tbody>
         </table>
       </div>
     </section>
@@ -1500,10 +1590,12 @@
       return o;
     }
 
+    window.AHgear = { ALL, ROLES, SLOTS, QUALITIES, STAT_KEYS, AT40, statsOf, slotOf: (r) => (r.inv_type ? SLOT[r.inv_type] || r.slot : null),
+      canUse: (r, c) => canUse(r, c), score: (r, w) => score(r, w), noFixedStats: (r) => noFixedStats(r) };
     const KEY = 'ah-class-gear';
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
-    S = Object.assign({ cls: 'Warrior', role: 'DPS', slot: '', lo: 1, hi: 60, sort: 'score', q: ['Uncommon', 'Rare', 'Epic', 'Legendary'], now: true, fit: true, search: '' }, S || {});
+    S = Object.assign({ cls: 'Warrior', role: 'DPS', slot: '', lo: 1, hi: 60, sort: 'score', q: ['Uncommon', 'Rare', 'Epic', 'Legendary'], now: true, fit: true, search: '', deal: '', minsold: 0 }, S || {});
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...S, search: '' })); } catch (e) { /* per-viewer convenience only */ } };
     const redraw = () => { save(); dash.draw('cg-table'); dash.draw('cg-count'); };
 
@@ -1533,10 +1625,13 @@
     // Controls
     const $ = (id) => document.getElementById(id);
     const fillSel = (sel, opts, val) => { sel.replaceChildren(...opts.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; })); sel.value = val; };
-    if (!ROLES[S.cls]) S.cls = 'Warrior';
-    if (!ROLES[S.cls][S.role]) S.role = Object.keys(ROLES[S.cls])[0];
-    fillSel($('cg-class'), ALL.map((c) => [c, c]), S.cls);
-    const fillRoles = () => fillSel($('cg-role'), Object.keys(ROLES[S.cls]).map((r) => [r, r]), S.role);
+    if (S.cls && !ROLES[S.cls]) S.cls = 'Warrior';
+    if (S.cls && !ROLES[S.cls][S.role]) S.role = Object.keys(ROLES[S.cls])[0];
+    fillSel($('cg-class'), [['', 'Any class'], ...ALL.map((c) => [c, c])], S.cls);
+    const fillRoles = () => {
+      $('cg-role').disabled = !S.cls;
+      fillSel($('cg-role'), S.cls ? Object.keys(ROLES[S.cls]).map((r) => [r, r]) : [['', '—']], S.cls ? S.role : '');
+    };
     fillRoles();
     fillSel($('cg-slot'), [['', 'All slots'], ['weapons', 'All weapons'], ...SLOTS.map((s) => [s, s])], S.slot);
     $('cg-lo').value = S.lo; $('cg-hi').value = S.hi; $('cg-sort').value = S.sort;
@@ -1552,7 +1647,10 @@
       });
       qBox.appendChild(b);
     });
-    $('cg-class').addEventListener('change', (e) => { S.cls = e.target.value; S.role = Object.keys(ROLES[S.cls])[0]; fillRoles(); redraw(); });
+    $('cg-class').addEventListener('change', (e) => { S.cls = e.target.value; S.role = S.cls ? Object.keys(ROLES[S.cls])[0] : ''; fillRoles(); redraw(); });
+    $('cg-deal').value = S.deal; $('cg-minsold').value = String(S.minsold);
+    $('cg-deal').addEventListener('change', (e) => { S.deal = e.target.value; if (S.deal && S.sort === 'score') { S.sort = 'deal'; $('cg-sort').value = 'deal'; } redraw(); });
+    $('cg-minsold').addEventListener('change', (e) => { S.minsold = Number(e.target.value) || 0; redraw(); });
     $('cg-role').addEventListener('change', (e) => { S.role = e.target.value; redraw(); });
     $('cg-slot').addEventListener('change', (e) => { S.slot = e.target.value; redraw(); });
     $('cg-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
@@ -1565,8 +1663,18 @@
     $('cg-search').addEventListener('input', (e) => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value.trim().toLowerCase(); redraw(); }, 150); });
 
     let last = { shown: 0, total: 0, details: true };
+    // Profit per unit from buying the cheapest listing: sold to a vendor, or relisted near the 7-day median after the 5% cut.
+    const vendorDeal = (r) => (r.vendor_g && r.now_min_g != null ? r.vendor_g - r.now_min_g : null);
+    const flipDeal = (r) => (r.price_g && r.now_min_g != null && r.now_min_g <= 0.85 * r.price_g ? r.price_g * 0.95 - r.now_min_g : null);
+    function dealOf(r) {
+      const v = vendorDeal(r), f = flipDeal(r);
+      if (S.deal === 'vendor') return v > 0 ? { g: v, kind: 'vendor' } : null;
+      if (S.deal === 'flip') return f > 0 ? { g: f, kind: 'flip' } : null;
+      if (v > 0 && !(f > v)) return { g: v, kind: 'vendor' };
+      return f > 0 ? { g: f, kind: 'flip' } : null;
+    }
     function pick(rows) {
-      const wts = ROLES[S.cls][S.role];
+      const wts = S.cls ? ROLES[S.cls][S.role] : null;
       const lo = Math.min(S.lo, S.hi), hi = Math.max(S.lo, S.hi);
       const out = [];
       rows.forEach((r) => {
@@ -1574,13 +1682,16 @@
         if (S.now && !r.listed_now) return;
         const req = r.req_level || 1;
         if (req < lo || req > hi) return;
-        if (!canUse(r, S.cls)) return;
+        if (S.cls && !canUse(r, S.cls)) return;
+        const deal = dealOf(r);
+        if (S.deal && !deal) return;
+        if (S.minsold && (r.sold_per_day || 0) < S.minsold) return;
         const slot = slotOf(r);
         if (S.slot === 'weapons' ? r.class !== 'Weapon' : S.slot && slot !== S.slot) return;
         if (S.search && !r.item.toLowerCase().includes(S.search)) return;
-        const sc = score(r, wts);
+        const sc = wts ? score(r, wts) : null;
         if (S.fit && sc === 0) return;
-        out.push({ r, slot, sc, price: r.now_min_g ?? r.price_g });
+        out.push({ r, slot, sc, deal, price: r.now_min_g ?? r.price_g });
       });
       const val = (x) => (x.sc != null && x.price > 0 ? x.sc / x.price : -1);
       const by = {
@@ -1589,19 +1700,20 @@
         cheap: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
         level: (a, b) => (b.r.req_level || 0) - (a.r.req_level || 0) || (b.sc ?? -1) - (a.sc ?? -1),
         listed: (a, b) => (b.r.listed_now || 0) - (a.r.listed_now || 0),
+        deal: (a, b) => (b.deal ? b.deal.g : -Infinity) - (a.deal ? a.deal.g : -Infinity),
       }[S.sort];
       out.sort(by);
       return out;
     }
-    const COLS = 8;
+    const COLS = 10;
     dash.draw('cg-table', (el) => {
       const rows = A.rowsOr(el, 'class_gear', A.tableMsg(COLS));
       if (!rows) return;
       const all = pick(rows), shown = all.slice(0, 150);
       last = { shown: shown.length, total: all.length, details: rows.some((r) => r.has_details) };
       dash.draw('cg-count');
-      if (!shown.length) return A.tableMsg(COLS)(el, 'Nothing matches. Try more qualities, a wider level range, or untick "Listed right now".');
-      el.replaceChildren(...shown.map(({ r, slot, sc, price }) => {
+      if (!shown.length) return A.tableMsg(COLS)(el, S.deal ? 'No deals match right now. Try "Any class", more qualities or a wider level range.' : 'Nothing matches. Try more qualities, a wider level range, or untick "Listed right now".');
+      el.replaceChildren(...shown.map(({ r, slot, sc, deal }) => {
         const tr = document.createElement('tr');
         const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
         const name = td('', 'name');
@@ -1622,15 +1734,187 @@
         td(gold(r.now_min_g), 'r');
         td(r.listed_now ? d3.format(',')(r.listed_now) : '—', 'r');
         td(r.sold_per_day == null ? '—' : A.g(r.sold_per_day, 1), 'r');
+        td(gold(r.vendor_g), 'r');
+        td(deal ? '+' + gold(deal.g) + (deal.kind === 'vendor' ? ' vendor' : ' flip') : '—', deal ? 'r ah-good' : 'r');
         return tr;
       }));
     });
     dash.draw('cg-count', (el) => {
       const d = dash.data('class_gear');
       if (d.status !== 'ok') { el.textContent = '—'; return; }
-      const role = Object.keys(ROLES[S.cls]).length > 1 ? S.role + ' ' : '';
-      el.textContent = `${d3.format(',')(last.total)} items for a ${role}${S.cls}` + (last.total > last.shown ? `, showing the top ${last.shown}.` : '.') +
+      const role = S.cls && Object.keys(ROLES[S.cls]).length > 1 ? S.role + ' ' : '';
+      el.textContent = `${d3.format(',')(last.total)} ` + (S.deal ? 'deals' : 'items') + (S.cls ? ` for a ${role}${S.cls}` : ' for any class') + (last.total > last.shown ? `, showing the top ${last.shown}.` : '.') +
         (last.details ? '' : ' Slots and stats appear after the next daily update; until then items are matched by armor and weapon type only.');
+    });
+  })();
+</script>
+
+<script>
+  // Shared: quality toggle chips that keep a list in state and redraw.
+  window.AHqualityChips = (box, qualities, get, set, onChange) => {
+    qualities.forEach((q) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = q; b.className = 'q-' + q.toLowerCase();
+      b.setAttribute('aria-pressed', get().includes(q) ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        const cur = get(); set(cur.includes(q) ? cur.filter((x) => x !== q) : [...cur, q]);
+        b.setAttribute('aria-pressed', get().includes(q) ? 'true' : 'false');
+        onChange();
+      });
+      box.appendChild(b);
+    });
+  };
+  const loadState = (key, def) => { let v = null; try { v = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { v = null; } return Object.assign({}, def, v || {}); };
+  const saveState = (key, S) => { try { localStorage.setItem(key, JSON.stringify({ ...S, search: '' })); } catch (e) { /* per-viewer convenience only */ } };
+  const qSpan = (r) => { const n = document.createElement('span'); n.textContent = r.item; n.className = 'q-' + String(r.quality || '').toLowerCase(); A.ref(n, r.item); return n; };
+  const cellRow = (tr) => (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
+
+  // ---------- Disenchant ----------
+  (() => {
+    const KEY = 'ah-disenchant', $ = (id) => document.getElementById(id);
+    const S = loadState(KEY, { skill: 300, min: 0, sort: 'profit', q: ['Uncommon', 'Rare', 'Epic'], all: false, search: '' });
+    const DRAWS = ['de-table', 'de-count', 'de-n', 'de-best', 'de-best-name', 'de-sum'];
+    const redraw = () => { saveState(KEY, S); DRAWS.forEach((d) => dash.draw(d)); };
+    $('de-skill').value = S.skill; $('de-min').value = String(S.min); $('de-sort').value = S.sort; $('de-all').checked = S.all;
+    $('de-skill').addEventListener('change', (e) => { const n = parseInt(e.target.value, 10); S.skill = isFinite(n) ? Math.max(1, Math.min(300, n)) : 300; e.target.value = S.skill; redraw(); });
+    $('de-min').addEventListener('change', (e) => { S.min = Number(e.target.value) || 0; redraw(); });
+    $('de-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
+    $('de-all').addEventListener('change', (e) => { S.all = e.target.checked; redraw(); });
+    let st; $('de-search').addEventListener('input', (e) => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value.trim().toLowerCase(); redraw(); }, 150); });
+    AHqualityChips($('de-quality'), ['Uncommon', 'Rare', 'Epic'], () => S.q, (v) => { S.q = v; }, redraw);
+
+    function pick(rows) {
+      const out = rows.filter((r) => S.q.includes(r.quality) && r.skill <= S.skill
+        && (S.all || r.profit_g > Math.max(0, S.min - 1e-9)) && (!S.search || r.item.toLowerCase().includes(S.search)));
+      const by = { profit: (a, b) => b.profit_g - a.profit_g, margin: (a, b) => b.margin_pct - a.margin_pct,
+                   cheap: (a, b) => a.now_min_g - b.now_min_g, listed: (a, b) => b.listed_now - a.listed_now }[S.sort];
+      return out.sort(by);
+    }
+    const rows = () => { const d = dash.data('disenchant'); return d.status === 'ok' ? pick(d.data) : null; };
+    const prof = () => (rows() || []).filter((r) => r.profit_g > 0);
+    const yields = (r) => r.mats.map((m) => (m.chance < 1 ? Math.round(m.chance * 1000) / 10 + '% ' : '') + (m.qty !== 1 ? m.qty + '× ' : '') + m.item + ' @ ' + gold(m.price_g)).join(' · ');
+    const COLS = 9;
+    dash.draw('de-table', (el) => {
+      const all = A.rowsOr(el, 'disenchant', A.tableMsg(COLS));
+      if (!all) return;
+      const list = pick(all).slice(0, 200);
+      if (!list.length) return A.tableMsg(COLS)(el, 'Nothing listed right now disenchants for more than its price at these settings. Deals come and go; check after the next update, or tick "Show unprofitable items too" to see how close they are.');
+      el.replaceChildren(...list.map((r) => {
+        const tr = document.createElement('tr'), td = cellRow(tr);
+        const name = td('', 'name'); name.appendChild(qSpan(r));
+        const m = document.createElement('span'); m.className = 'ah-mats'; m.textContent = (r.slot ? r.slot + ' · ' : '') + r.type + ' · yields ' + yields(r); name.appendChild(m);
+        td(r.level ?? '—', 'r'); td(r.skill, 'r'); td(gold(r.now_min_g), 'r'); td(gold(r.price_g), 'r'); td(gold(r.de_g), 'r');
+        td((r.profit_g >= 0 ? '+' : '') + gold(r.profit_g), 'r ' + (r.profit_g > 0 ? 'ah-good' : 'ah-bad'));
+        td(A.signed(r.margin_pct, 0) + '%', 'r'); td(d3.format(',')(r.listed_now || 0), 'r');
+        return tr;
+      }));
+    });
+    dash.draw('de-count', (el) => { const r = rows(); el.textContent = r ? `${d3.format(',')(r.length)} items` + (r.length > 200 ? ', showing the top 200.' : '.') : '—'; });
+    dash.draw('de-n', (el) => { const r = rows(); el.textContent = r ? d3.format(',')(prof().length) : '—'; });
+    const best = () => prof().reduce((m, r) => (!m || r.profit_g > m.profit_g ? r : m), null);
+    dash.draw('de-best', (el) => { const b = best(); el.textContent = rows() ? (b ? '+' + gold(b.profit_g) : '—') : '—'; });
+    dash.draw('de-best-name', (el) => { const b = best(); el.textContent = b ? b.item : 'nothing profitable right now'; });
+    dash.draw('de-sum', (el) => { const r = rows(); el.textContent = r ? '+' + gold(prof().reduce((t, x) => t + x.profit_g, 0)) : '—'; });
+  })();
+
+  // ---------- Twink Gear ----------
+  (() => {
+    const G = window.AHgear, KEY = 'ah-twink', $ = (id) => document.getElementById(id);
+    const BRACKETS = [19, 29, 39, 49];
+    const R = G.ROLES;
+    const TW_ROLES = {
+      'All stats': { str: 1, agi: 1, sta: 1, int: 1, spi: 0.7, sp: 1, heal: 0.5, ap: 0.5, rap: 0.4, crit: 14, hit: 14, scrit: 12, shit: 12, mp5: 2, def: 1, dodge: 12, wdps: 2, rdps: 2 },
+      'Melee': R.Rogue.DPS, 'Hunter': R.Hunter.DPS, 'Caster': R.Mage.DPS, 'Healer': R.Priest.Healing, 'Tank': R.Warrior.Tank,
+    };
+    const S = loadState(KEY, { bracket: 19, role: 'All stats', slot: '', sort: 'score', q: ['Uncommon', 'Rare', 'Epic'], now: true, deals: false });
+    if (!TW_ROLES[S.role]) S.role = 'All stats';
+    const redraw = () => { saveState(KEY, S); dash.draw('tw-table'); dash.draw('tw-count'); };
+    const fillSel = (sel, opts, val) => { sel.replaceChildren(...opts.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; })); sel.value = val; };
+    fillSel($('tw-role'), Object.keys(TW_ROLES).map((r) => [r, r]), S.role);
+    fillSel($('tw-slot'), [['', 'All slots'], ['weapons', 'All weapons'], ...G.SLOTS.map((x) => [x, x])], S.slot);
+    $('tw-sort').value = S.sort; $('tw-now').checked = S.now; $('tw-deals').checked = S.deals;
+    const bBox = $('tw-bracket');
+    BRACKETS.forEach((b) => {
+      const el = document.createElement('button'); el.type = 'button'; el.textContent = (b - 9) + '–' + b;
+      el.setAttribute('aria-pressed', S.bracket === b ? 'true' : 'false');
+      el.addEventListener('click', () => { S.bracket = b; [...bBox.children].forEach((c) => c.setAttribute('aria-pressed', c === el ? 'true' : 'false')); redraw(); });
+      bBox.appendChild(el);
+    });
+    AHqualityChips($('tw-quality'), ['Common', 'Uncommon', 'Rare', 'Epic'], () => S.q, (v) => { S.q = v; }, redraw);
+    $('tw-role').addEventListener('change', (e) => { S.role = e.target.value; redraw(); });
+    $('tw-slot').addEventListener('change', (e) => { S.slot = e.target.value; redraw(); });
+    $('tw-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
+    $('tw-now').addEventListener('change', (e) => { S.now = e.target.checked; redraw(); });
+    $('tw-deals').addEventListener('change', (e) => { S.deals = e.target.checked; redraw(); });
+
+    // Price of similar items: median 7-day price of gear with the same slot (or type) and quality, within 3 required levels.
+    let peerCache = null;
+    function peers(rows) {
+      if (peerCache && peerCache.rows === rows) return peerCache.fn;
+      const groups = new Map();
+      rows.forEach((r) => {
+        if (!r.price_g) return;
+        const k = (G.slotOf(r) || r.type) + '|' + r.quality;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(r);
+      });
+      const fn = (r) => {
+        const g = groups.get((G.slotOf(r) || r.type) + '|' + r.quality) || [];
+        const near = g.filter((x) => x !== r && Math.abs((x.req_level || 1) - (r.req_level || 1)) <= 3).map((x) => x.price_g);
+        return near.length >= 3 ? d3.median(near) : null;
+      };
+      peerCache = { rows, fn };
+      return fn;
+    }
+    const below = (r) => (r.price_g && r.now_min_g != null && r.now_min_g <= 0.8 * r.price_g ? 1 - r.now_min_g / r.price_g : null);
+    function pick(rows) {
+      const wts = TW_ROLES[S.role], peer = peers(rows), lo = S.bracket - 9, out = [];
+      rows.forEach((r) => {
+        const req = r.req_level || 1;
+        if (req < lo || req > S.bracket || !S.q.includes(r.quality)) return;
+        if (S.now && !r.listed_now) return;
+        const slot = G.slotOf(r);
+        if (S.slot === 'weapons' ? r.class !== 'Weapon' : S.slot && slot !== S.slot) return;
+        const b = below(r);
+        if (S.deals && !b) return;
+        const p = peer(r);
+        out.push({ r, slot, sc: G.score(r, wts), prem: p && r.price_g ? r.price_g / p : null, below: b });
+      });
+      const n = (v) => (v == null ? -Infinity : v);
+      const by = {
+        score: (a, b) => n(b.sc) - n(a.sc), premium: (a, b) => n(b.prem) - n(a.prem), cheapnow: (a, b) => n(b.below) - n(a.below),
+        value: (a, b) => n(b.sc != null && b.r.price_g ? b.sc / b.r.price_g : null) - n(a.sc != null && a.r.price_g ? a.sc / a.r.price_g : null),
+        cheap: (a, b) => (a.r.now_min_g ?? a.r.price_g ?? Infinity) - (b.r.now_min_g ?? b.r.price_g ?? Infinity),
+      }[S.sort];
+      return out.sort(by);
+    }
+    let last = { total: 0, shown: 0 };
+    const COLS = 10;
+    dash.draw('tw-table', (el) => {
+      const rows = A.rowsOr(el, 'class_gear', A.tableMsg(COLS));
+      if (!rows) return;
+      const all = pick(rows), shown = all.slice(0, 150);
+      last = { total: all.length, shown: shown.length };
+      dash.draw('tw-count');
+      if (!shown.length) return A.tableMsg(COLS)(el, 'Nothing matches. Try more qualities or untick "Listed right now" / "Only below usual now".');
+      el.replaceChildren(...shown.map(({ r, slot, sc, prem, below: b }) => {
+        const tr = document.createElement('tr'), td = cellRow(tr);
+        const name = td('', 'name'); name.appendChild(qSpan(r));
+        const detail = G.noFixedStats(r) ? 'Random bonus ("of the …"): stats vary by listing'
+          : [r.dps ? A.g(r.dps, 1) + ' DPS' : null, r.armor ? r.armor + ' armor' : null, r.stats, r.equip && r.equip.replace(/Equip: /g, '')].filter(Boolean).join(' · ');
+        if (detail) { const m = document.createElement('span'); m.className = 'ah-mats'; m.textContent = detail; name.appendChild(m); }
+        td((slot || '—') + ' · ' + r.type); td(r.req_level || '—', 'r');
+        td(sc == null ? '—' : d3.format(',.0f')(sc), 'r'); td(gold(r.price_g), 'r');
+        td(prem == null ? '—' : d3.format('.1f')(prem) + '×', 'r' + (prem >= 2 ? ' ah-good' : ''));
+        td(gold(r.now_min_g), 'r');
+        td(b ? '−' + Math.round(b * 100) + '%' : '—', b ? 'r ah-good' : 'r');
+        td(r.listed_now ? d3.format(',')(r.listed_now) : '—', 'r');
+        td(r.sold_per_day == null ? '—' : A.g(r.sold_per_day, 1), 'r');
+        return tr;
+      }));
+    });
+    dash.draw('tw-count', (el) => {
+      const d = dash.data('class_gear');
+      el.textContent = d.status !== 'ok' ? '—' : `${d3.format(',')(last.total)} items for the ${S.bracket - 9}–${S.bracket} bracket` + (last.total > last.shown ? `, showing the top ${last.shown}.` : '.');
     });
   })();
 </script>

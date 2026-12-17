@@ -278,6 +278,7 @@ for iid, r in gear.iterrows():
            "price_g": num(s.price_g), "now_min_g": num(last.min_price.get(iid)) if iid in last.index else None,
            "listed_now": int(last.quantity.get(iid)) if iid in last.index and pd.notna(last.quantity.get(iid)) else 0,
            "listed": num(s.listed), "sold_per_day": num(s.sold_per_day),
+           "vendor_g": num(r.sell_price) / 10000 if num(r.sell_price) else None,
            "inv_type": None, "slot": None, "stats": None, "equip": None, "classes": None, "binding": None, "has_details": False}
     if d is not None and d.fetched:
         row.update({k: d[k] if isinstance(d[k], str) else None for k in ["inv_type", "slot", "stats", "equip", "classes", "binding"]})
@@ -287,3 +288,34 @@ for iid, r in gear.iterrows():
 seen_names = set()
 grows = [r for r in sorted(grows, key=lambda r: -(r["listed_now"] or 0)) if not (r["item"] in seen_names or seen_names.add(r["item"]))]
 write("class_gear", grows)
+
+# Disenchant page: gear listed now whose expected disenchant materials are worth more than its price.
+# Materials are valued at their 72-hour AH median, less the 5% AH cut.
+from disenchant import outcomes, skill_needed
+mat_px = r72.groupby("item_id").market_price.median()
+mat_sold = wk.groupby("item_id").vanished_qty.mean()
+by_name = {n: i for i, n in items["name"].dropna().items() if i in mat_px.index}
+de_rows = []
+for r in grows:
+    if r["quality"] not in ("Uncommon", "Rare", "Epic") or not r["now_min_g"] or r["inv_type"] in ("BODY", "TABARD"):
+        continue
+    mats = []
+    for mat, chance, qty in outcomes(r["quality"], r["level"], r["class"] == "Weapon"):
+        mid = by_name.get(mat)
+        if mid is None:
+            mats = None
+            break
+        mats.append({"item": mat, "chance": chance, "qty": qty, "price_g": float(mat_px[mid]),
+                     "sold_per_hr": num(mat_sold.get(mid))})
+    if not mats:
+        continue
+    value = sum(m["chance"] * m["qty"] * m["price_g"] for m in mats) * 0.95
+    main = max(mats, key=lambda m: m["chance"] * m["qty"] * m["price_g"])
+    de_rows.append({"item": r["item"], "quality": r["quality"], "class": r["class"], "type": r["type"], "slot": r["slot"],
+                    "level": r["level"], "req_level": r["req_level"], "skill": skill_needed(r["level"]),
+                    "now_min_g": r["now_min_g"], "price_g": r["price_g"], "listed_now": r["listed_now"],
+                    "sold_per_day": r["sold_per_day"], "vendor_g": r["vendor_g"],
+                    "de_g": value, "profit_g": value - r["now_min_g"],
+                    "margin_pct": (value / r["now_min_g"] - 1) * 100, "profit_median_g": value - (r["price_g"] or 0),
+                    "mats": mats, "main_mat": main["item"], "main_mat_sold_per_hr": main["sold_per_hr"]})
+write("disenchant", sorted(de_rows, key=lambda r: -r["profit_g"]))
