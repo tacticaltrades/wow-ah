@@ -318,4 +318,73 @@ for r in grows:
                     "de_g": value, "profit_g": value - r["now_min_g"],
                     "margin_pct": (value / r["now_min_g"] - 1) * 100, "profit_median_g": value - (r["price_g"] or 0),
                     "mats": mats, "main_mat": main["item"], "main_mat_sold_per_hr": main["sold_per_hr"]})
+
+# ---- Timing: how disenchant margins moved over the last 21 days ----
+# Disenchant value is recomputed at every hourly snapshot from that hour's material prices, and compared
+# with the item's cheapest listing then. Days are ET calendar days; gaps in collection are simply missing.
+DE_DAYS = 21
+t_cut = t1 - pd.Timedelta(days=DE_DAYS)
+hist = cl[cl.t >= t_cut]
+mat_ids = {m["item"]: by_name[m["item"]] for r in de_rows for m in r["mats"]}
+mp = hist[hist.item_id.isin(mat_ids.values())].pivot_table(index="ts", columns="item_id", values="market_price", aggfunc="first")
+mp = mp.reindex(sorted(hist.ts.unique())).ffill().bfill()
+gear_id = {}
+for iid, nm in gear["name"].items():          # name -> id; a duplicated name keeps the id listed most now
+    if nm not in gear_id or last.quantity.get(iid, 0) > last.quantity.get(gear_id[nm], 0):
+        gear_id[nm] = iid
+sig_val = {}                                   # disenchant value per snapshot, shared by items with the same results
+def value_series(mats):
+    key = tuple((m["item"], m["chance"], m["qty"]) for m in mats)
+    if key not in sig_val:
+        sig_val[key] = sum(mp[mat_ids[m]] * c * q for m, c, q in key) * 0.95
+    return sig_val[key]
+ids = {gear_id[r["item"]]: r for r in de_rows if r["item"] in gear_id}
+h = hist[hist.item_id.isin(ids.keys()) & hist.min_price.notna()][["item_id", "ts", "t", "hour", "day", "min_price"]]
+day_list = sorted(hist.day.unique())
+for iid, g_ in h.groupby("item_id"):
+    r = ids[iid]
+    v = value_series(r["mats"]).reindex(g_.ts).values
+    margin = v - g_.min_price.values
+    ok = margin > 0
+    # Share of hours profitable at each "Minimum profit" choice on the page.
+    r["profitable_pct_by"] = {str(k): float((margin > k).mean() * 100) for k in (0, 0.1, 0.5, 1, 5, 20)}
+    recent = (g_.t >= t1 - pd.Timedelta(days=7)).values
+    r["profitable_pct_7d_by"] = {str(k): float((margin[recent] > k).mean() * 100) for k in (0, 0.1, 0.5, 1, 5, 20)} if recent.any() else None
+    r["hours_seen"] = int(len(g_))
+    r["profitable_pct"] = float(ok.mean() * 100)
+    r["margin_7d_g"] = float(margin[recent].mean()) if recent.any() else None
+    r["margin_21d_g"] = float(margin.mean())
+    # The hour deals show up most, only when they come and go (an always-profitable item has no "best hour").
+    hrs = g_.hour.values[ok]
+    r["dip_hour"] = int(pd.Series(hrs).mode().iloc[0]) if len(hrs) >= 3 and ok.mean() < 0.8 else None
+    r["last_profitable"] = g_.t.values[ok].max().astype("datetime64[s]").astype(str) if ok.any() else None
+    daily = pd.Series(margin, index=g_.day.values).groupby(level=0).median()
+    r["margin_spark"] = [None if pd.isna(daily.get(d)) else round(float(daily.get(d)), 4) for d in day_list]
+    dmin = g_.groupby("day").min_price.median()
+    old = dmin[dmin.index <= (t1 - pd.Timedelta(days=7)).date()]
+    r["price_change_7d_pct"] = float((dmin.iloc[-1] / old.iloc[-1] - 1) * 100) if len(old) and old.iloc[-1] > 0 else None
 write("disenchant", sorted(de_rows, key=lambda r: -r["profit_g"]))
+
+# Materials behind every disenchant: price now, and its change over 7 and 21 days (median of the last day with
+# data against the last day with data at or before 7 / 21 days earlier). A material that's rising turns
+# items into disenchant deals before sellers reprice them.
+mat_rows = []
+used_by = {}
+for r in de_rows:
+    for m in r["mats"]:
+        used_by[m["item"]] = used_by.get(m["item"], 0) + 1
+mh = cl[cl.item_id.isin(mat_ids.values()) & (cl.t >= t1 - pd.Timedelta(days=28))]
+for name, mid in sorted(mat_ids.items()):
+    d = mh[mh.item_id == mid].groupby("day").market_price.median()
+    if d.empty:
+        continue
+    def chg(days):
+        before = d[d.index <= (t1 - pd.Timedelta(days=days)).date()]
+        return float((d.iloc[-1] / before.iloc[-1] - 1) * 100) if len(before) and before.iloc[-1] > 0 else None
+    mat_rows.append({"item": name, "price_g": float(mat_px[mid]), "sold_per_hr": num(mat_sold.get(mid)),
+                     "change_7d_pct": chg(7), "change_21d_pct": chg(21),
+                     "low_21d_g": float(d[d.index >= t_cut.date()].min()), "high_21d_g": float(d[d.index >= t_cut.date()].max()),
+                     "items": used_by.get(name, 0),
+                     "spark": [{"day": str(k), "p": round(float(v), 4)} for k, v in d.items()]})
+write("de_mats", sorted(mat_rows, key=lambda r: -(r["items"])))
+write("de_days", [{"day": str(d)} for d in day_list])

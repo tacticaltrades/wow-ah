@@ -181,6 +181,9 @@
   /* Classes tab */
   .ah-lvl { width: 5.5em; }
   .ah-check { display: inline-flex; align-items: center; gap: 6px; }
+  .ah-spark { display: block; overflow: visible; }
+  .ah tr.ah-pick.ah-sel td { background-color: color-mix(in srgb, var(--color-fg) 8%, transparent); }
+  .ah-chip-mat button { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); background-color: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
   .ah-sortbtn { font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; white-space: nowrap; }
   .ah-sortbtn:hover { color: var(--color-fg); }
   .ah-sortbtn:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
@@ -625,10 +628,30 @@
       <div class="ah-tile"><span class="ah-tile-label">Profitable now</span><span class="ah-tile-value" data-draw="de-n">—</span><span class="ah-tile-note">items at your skill and filters</span></div>
       <div class="ah-tile"><span class="ah-tile-label">Best single item</span><span class="ah-tile-value" data-draw="de-best">—</span><span class="ah-tile-note" data-draw="de-best-name">—</span></div>
       <div class="ah-tile"><span class="ah-tile-label">Buy one of each</span><span class="ah-tile-value" data-draw="de-sum">—</span><span class="ah-tile-note">expected profit from the cheapest listing of each</span></div>
+      <div class="ah-tile"><span class="ah-tile-label">Materials rising</span><span class="ah-tile-value" data-draw="de-rising">—</span><span class="ah-tile-note" data-draw="de-rising-note">up 10% or more in 7 days</span></div>
     </div>
+    <section class="ah-section" id="disenchant-mats">
+      <h2>Material trends</h2>
+      <p class="ah-note">Disenchant margins move with these prices: gear sellers price against what an item disenchants into. When a material climbs, items that yield it often stay listed at the old price for a while, so a rising material is the early sign of new deals. Click a material to list only items that yield it. Changes compare the latest day with the day 7 or 21 days earlier (or the nearest day with data).</p>
+      <div class="ah-tablewrap">
+        <table data-source="de_mats" data-row-key="item">
+          <thead><tr><th>Material</th><th class="r">Price</th><th class="r">7 days</th><th class="r">21 days</th><th class="r">21-day range</th><th>Last 4 weeks</th><th class="r">Sold/hr</th><th class="r">Comes from</th></tr></thead>
+          <tbody data-draw="de-mats"></tbody>
+        </table>
+      </div>
+    </section>
     <section class="ah-section" id="disenchant-list">
       <h2>Buy to disenchant</h2>
       <p class="ah-note">"Disenchant value" is the average you'd get from many disenchants: the standard Classic disenchant results for the item's quality and level, with each material at its 72-hour AH median, less the 5% AH cut. One green gives dust <i>or</i> an essence <i>or</i> rarely a shard, so single results swing a lot; blues and epics are steadier. Profit is against the cheapest listing in the latest snapshot (one unit), which may be gone by now. The enchanting skill needed is approximate.</p>
+      <p class="ah-note">Timing: "Profitable hours" is the share of hourly snapshots in the last 21 days (and, below it, the last 7) where the cheapest listing was below disenchant value by at least your minimum profit, with the hour (ET) that happened most when deals come and go. "Margin, 21 days" charts disenchant value minus the cheapest listing each day: above the dashed line is profit. The <b>Watchlist</b> shows items that aren't a deal right now but were for at least 5% of hours in the last 7 days, the ones worth checking back on. Past dips don't promise future ones.</p>
+      <div class="ah-controls">
+        <div class="ah-seg" id="de-view" role="group" aria-label="Which items">
+          <button type="button" data-v="now">Profitable now</button>
+          <button type="button" data-v="watch">Watchlist</button>
+          <button type="button" data-v="all">All items</button>
+        </div>
+        <span class="ah-note" data-draw="de-viewnote"></span>
+      </div>
       <div class="ah-controls">
         <label for="de-skill">Your enchanting skill</label>
         <input id="de-skill" class="ah-input ah-lvl" type="number" min="1" max="300" inputmode="numeric">
@@ -639,19 +662,20 @@
         </select>
         <label for="de-sort">Sort by</label>
         <select id="de-sort" class="dash-select">
-          <option value="profit">Profit per item</option><option value="margin">Margin</option><option value="cheap">Cheapest</option><option value="listed">Most listed</option>
+          <option value="profit">Profit per item</option><option value="margin">Margin</option><option value="often">Most often profitable</option>
+          <option value="improving">Margin improving</option><option value="pricedrop">Price falling (7 days)</option><option value="cheap">Cheapest</option><option value="listed">Most listed</option>
         </select>
         <input id="de-search" class="ah-input" type="search" placeholder="Search items" aria-label="Search items">
       </div>
       <div class="ah-controls">
         <span class="ah-muted ah-cap">Quality</span>
         <div class="ah-seg" id="de-quality" role="group" aria-label="Quality"></div>
-        <label class="ah-check"><input type="checkbox" id="de-all"> Show unprofitable items too</label>
+        <span class="ah-chip-mat" data-draw="de-matfilter"></span>
       </div>
       <p class="ah-note" data-draw="de-count">—</p>
       <div class="ah-tablewrap">
         <table data-source="disenchant" data-row-key="item">
-          <thead><tr><th>Item</th><th class="r">Item level</th><th class="r">Skill</th><th class="r">Lowest now</th><th class="r">7-day price</th><th class="r">Disenchant value</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">Listed now</th></tr></thead>
+          <thead><tr><th>Item</th><th class="r">Skill</th><th class="r">Lowest now</th><th class="r">Price, 7 days</th><th class="r">Disenchant value</th><th class="r">Profit</th><th class="r">Margin</th><th class="r">Profitable hours</th><th>Margin, 21 days</th><th class="r">Listed now</th></tr></thead>
           <tbody data-draw="de-table"></tbody>
         </table>
       </div>
@@ -1818,51 +1842,147 @@
   const cellRow = (tr) => (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
 
   // ---------- Disenchant ----------
+  // Tiny line chart for a table cell. vals: numbers or nulls (gaps). zero: draw a dashed zero line (margins).
+  function spark(vals, opts) {
+    const o = Object.assign({ w: 110, h: 26, zero: false }, opts || {});
+    const pts = vals.map((v, i) => [i, v]).filter((p) => p[1] != null && isFinite(p[1]));
+    const svg = d3.create('svg').attr('class', 'ah-spark').attr('width', o.w).attr('height', o.h).attr('role', 'img').attr('aria-label', o.label || 'trend');
+    if (pts.length < 2) { svg.append('text').attr('x', 0).attr('y', o.h / 2 + 4).attr('class', 'ah-tick').text('not enough data'); return svg.node(); }
+    let lo = d3.min(pts, (p) => p[1]), hi = d3.max(pts, (p) => p[1]);
+    if (o.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const x = d3.scaleLinear().domain([0, vals.length - 1]).range([2, o.w - 2]);
+    const y = d3.scaleLinear().domain([lo, hi]).range([o.h - 3, 3]);
+    if (o.zero) svg.append('line').attr('x1', 0).attr('x2', o.w).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '2 2');
+    const last = pts[pts.length - 1][1];
+    const col = o.color || (o.zero ? (last > 0 ? 'var(--color-ok)' : 'var(--color-bad)') : 'var(--color-fg-muted)');
+    svg.append('path').attr('d', d3.line().defined((p) => p[1] != null).x((p) => x(p[0])).y((p) => y(p[1]))(vals.map((v, i) => [i, v])))
+      .style('fill', 'none').style('stroke', col).style('stroke-width', 1.5);
+    svg.append('circle').attr('cx', x(pts[pts.length - 1][0])).attr('cy', y(last)).attr('r', 2.5).style('fill', col);
+    return svg.node();
+  }
   (() => {
     const KEY = 'ah-disenchant', $ = (id) => document.getElementById(id);
-    const S = loadState(KEY, { skill: 300, min: 0, sort: 'profit', q: ['Uncommon', 'Rare', 'Epic'], all: false, search: '' });
-    const DRAWS = ['de-table', 'de-count', 'de-n', 'de-best', 'de-best-name', 'de-sum'];
+    const S = loadState(KEY, { skill: 300, min: 0, sort: 'profit', q: ['Uncommon', 'Rare', 'Epic'], view: 'now', mat: '', search: '' });
+    if (!['now', 'watch', 'all'].includes(S.view)) S.view = 'now';
+    const DRAWS = ['de-table', 'de-count', 'de-n', 'de-best', 'de-best-name', 'de-sum', 'de-mats', 'de-matfilter', 'de-viewnote'];
     const redraw = () => { saveState(KEY, S); DRAWS.forEach((d) => dash.draw(d)); };
-    $('de-skill').value = S.skill; $('de-min').value = String(S.min); $('de-sort').value = S.sort; $('de-all').checked = S.all;
+    $('de-skill').value = S.skill; $('de-min').value = String(S.min); $('de-sort').value = S.sort;
     $('de-skill').addEventListener('change', (e) => { const n = parseInt(e.target.value, 10); S.skill = isFinite(n) ? Math.max(1, Math.min(300, n)) : 300; e.target.value = S.skill; redraw(); });
     $('de-min').addEventListener('change', (e) => { S.min = Number(e.target.value) || 0; redraw(); });
     $('de-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
-    $('de-all').addEventListener('change', (e) => { S.all = e.target.checked; redraw(); });
     let st; $('de-search').addEventListener('input', (e) => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value.trim().toLowerCase(); redraw(); }, 150); });
     AHqualityChips($('de-quality'), ['Uncommon', 'Rare', 'Epic'], () => S.q, (v) => { S.q = v; }, redraw);
+    const viewBtns = [...$('de-view').querySelectorAll('button')];
+    const showView = () => viewBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === S.view ? 'true' : 'false'));
+    viewBtns.forEach((b) => b.addEventListener('click', () => {
+      S.view = b.dataset.v;
+      if (S.view === 'watch' && (S.sort === 'profit' || S.sort === 'margin')) { S.sort = 'often'; $('de-sort').value = 'often'; }
+      if (S.view === 'now' && S.sort === 'often') { S.sort = 'profit'; $('de-sort').value = 'profit'; }
+      showView(); redraw();
+    }));
+    showView();
 
+    const pct = (r) => (r.profitable_pct_by ? r.profitable_pct_by[String(S.min)] ?? r.profitable_pct_by['0'] : null);
+    const pct7 = (r) => (r.profitable_pct_7d_by ? r.profitable_pct_7d_by[String(S.min)] ?? r.profitable_pct_7d_by['0'] : null);
+    const isNow = (r) => r.profit_g > Math.max(0, S.min - 1e-9);
     function pick(rows) {
       const out = rows.filter((r) => S.q.includes(r.quality) && r.skill <= S.skill
-        && (S.all || r.profit_g > Math.max(0, S.min - 1e-9)) && (!S.search || r.item.toLowerCase().includes(S.search)));
-      const by = { profit: (a, b) => b.profit_g - a.profit_g, margin: (a, b) => b.margin_pct - a.margin_pct,
-                   cheap: (a, b) => a.now_min_g - b.now_min_g, listed: (a, b) => b.listed_now - a.listed_now }[S.sort];
+        && (!S.search || r.item.toLowerCase().includes(S.search))
+        && (!S.mat || r.mats.some((m) => m.item === S.mat))
+        && (S.view === 'all' || (S.view === 'now' ? isNow(r) : !isNow(r) && (pct7(r) || 0) >= 5)));
+      const n = (v) => (v == null ? -Infinity : v);
+      const by = {
+        profit: (a, b) => b.profit_g - a.profit_g, margin: (a, b) => b.margin_pct - a.margin_pct,
+        often: (a, b) => n(pct7(b)) - n(pct7(a)) || n(pct(b)) - n(pct(a)) || b.profit_g - a.profit_g,
+        improving: (a, b) => n(b.margin_7d_g - b.margin_21d_g) - n(a.margin_7d_g - a.margin_21d_g),
+        pricedrop: (a, b) => n(-b.price_change_7d_pct) - n(-a.price_change_7d_pct),
+        cheap: (a, b) => a.now_min_g - b.now_min_g, listed: (a, b) => b.listed_now - a.listed_now,
+      }[S.sort] || ((a, b) => b.profit_g - a.profit_g);
       return out.sort(by);
     }
     const rows = () => { const d = dash.data('disenchant'); return d.status === 'ok' ? pick(d.data) : null; };
-    const prof = () => (rows() || []).filter((r) => r.profit_g > 0);
+    const prof = () => { const d = dash.data('disenchant'); return d.status === 'ok' ? d.data.filter((r) => S.q.includes(r.quality) && r.skill <= S.skill && isNow(r)) : []; };
     const yields = (r) => r.mats.map((m) => (m.chance < 1 ? Math.round(m.chance * 1000) / 10 + '% ' : '') + (m.qty !== 1 ? m.qty + '× ' : '') + m.item + ' @ ' + gold(m.price_g)).join(' · ');
-    const COLS = 9;
+    const signedPct = (v) => (v == null ? '—' : A.signed(v, 0) + '%');
+    const COLS = 10;
     dash.draw('de-table', (el) => {
       const all = A.rowsOr(el, 'disenchant', A.tableMsg(COLS));
       if (!all) return;
       const list = pick(all).slice(0, 200);
-      if (!list.length) return A.tableMsg(COLS)(el, 'Nothing listed right now disenchants for more than its price at these settings. Deals come and go; check after the next update, or tick "Show unprofitable items too" to see how close they are.');
+      if (!list.length) return A.tableMsg(COLS)(el, S.view === 'now'
+        ? 'Nothing listed right now disenchants for more than its price at these settings. Deals come and go: try the Watchlist for items that often dip below disenchant value.'
+        : 'Nothing matches these settings.' + (S.view !== 'all' ? ' Try "All items".' : ''));
       el.replaceChildren(...list.map((r) => {
         const tr = document.createElement('tr'), td = cellRow(tr);
         const name = td('', 'name'); name.appendChild(qSpan(r));
-        const m = document.createElement('span'); m.className = 'ah-mats'; m.textContent = (r.slot ? r.slot + ' · ' : '') + r.type + ' · yields ' + yields(r); name.appendChild(m);
-        td(r.level ?? '—', 'r'); td(r.skill, 'r'); td(gold(r.now_min_g), 'r'); td(gold(r.price_g), 'r'); td(gold(r.de_g), 'r');
+        const m = document.createElement('span'); m.className = 'ah-mats';
+        m.textContent = 'Item level ' + (r.level ?? '—') + ' · ' + (r.slot ? r.slot + ' · ' : '') + r.type + ' · yields ' + yields(r);
+        name.appendChild(m);
+        td(r.skill, 'r'); td(gold(r.now_min_g), 'r');
+        td(signedPct(r.price_change_7d_pct), 'r ' + (r.price_change_7d_pct < 0 ? 'ah-good' : ''));
+        td(gold(r.de_g), 'r');
         td((r.profit_g >= 0 ? '+' : '') + gold(r.profit_g), 'r ' + (r.profit_g > 0 ? 'ah-good' : 'ah-bad'));
-        td(A.signed(r.margin_pct, 0) + '%', 'r'); td(d3.format(',')(r.listed_now || 0), 'r');
+        td(A.signed(r.margin_pct, 0) + '%', 'r');
+        const p = pct(r);
+        const p7 = pct7(r);
+        const pc = td(p == null ? '—' : Math.round(p) + '% of hours', 'r');
+        if (p7 != null) { const w = document.createElement('span'); w.className = 'ah-mats'; w.textContent = 'last 7 days ' + Math.round(p7) + '%'; pc.appendChild(w); }
+        if (r.dip_hour != null && p > 0) { const h = document.createElement('span'); h.className = 'ah-mats'; h.textContent = 'often ~' + A.hourLbl(r.dip_hour); pc.appendChild(h); }
+        const sp = td(''); sp.appendChild(spark(r.margin_spark || [], { zero: true, label: 'Daily margin, last 21 days' }));
+        if (r.margin_7d_g != null) { const a = document.createElement('span'); a.className = 'ah-mats'; a.textContent = '7-day avg ' + (r.margin_7d_g >= 0 ? '+' : '−') + gold(Math.abs(r.margin_7d_g)); sp.appendChild(a); }
+        td(d3.format(',')(r.listed_now || 0), 'r');
         return tr;
       }));
     });
     dash.draw('de-count', (el) => { const r = rows(); el.textContent = r ? `${d3.format(',')(r.length)} items` + (r.length > 200 ? ', showing the top 200.' : '.') : '—'; });
-    dash.draw('de-n', (el) => { const r = rows(); el.textContent = r ? d3.format(',')(prof().length) : '—'; });
+    dash.draw('de-viewnote', (el) => {
+      el.textContent = { now: 'Cheapest listing is below disenchant value right now.',
+                         watch: 'Not a deal right now, but was for at least 5% of hours in the last 7 days.', all: 'Every item, profitable or not.' }[S.view];
+    });
+    dash.draw('de-n', (el) => { el.textContent = dash.data('disenchant').status === 'ok' ? d3.format(',')(prof().length) : '—'; });
     const best = () => prof().reduce((m, r) => (!m || r.profit_g > m.profit_g ? r : m), null);
-    dash.draw('de-best', (el) => { const b = best(); el.textContent = rows() ? (b ? '+' + gold(b.profit_g) : '—') : '—'; });
+    dash.draw('de-best', (el) => { const b = best(); el.textContent = b ? '+' + gold(b.profit_g) : '—'; });
     dash.draw('de-best-name', (el) => { const b = best(); el.textContent = b ? b.item : 'nothing profitable right now'; });
-    dash.draw('de-sum', (el) => { const r = rows(); el.textContent = r ? '+' + gold(prof().reduce((t, x) => t + x.profit_g, 0)) : '—'; });
+    dash.draw('de-sum', (el) => { el.textContent = dash.data('disenchant').status === 'ok' ? '+' + gold(prof().reduce((t, x) => t + x.profit_g, 0)) : '—'; });
+    dash.draw('de-matfilter', (el) => {
+      el.replaceChildren();
+      if (!S.mat) return;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Yields ' + S.mat + ' ✕';
+      b.setAttribute('aria-label', 'Stop filtering by ' + S.mat);
+      b.addEventListener('click', () => { S.mat = ''; redraw(); });
+      el.appendChild(b);
+    });
+
+    // Materials
+    const MCOLS = 8;
+    dash.draw('de-mats', (el) => {
+      const rows = A.rowsOr(el, 'de_mats', A.tableMsg(MCOLS));
+      if (!rows) return;
+      const list = rows.filter((r) => r.items > 0).sort((a, b) => (b.change_7d_pct ?? -1e9) - (a.change_7d_pct ?? -1e9));
+      el.replaceChildren(...list.map((r) => {
+        const tr = document.createElement('tr'), td = cellRow(tr);
+        tr.className = 'ah-pick' + (S.mat === r.item ? ' ah-sel' : ''); tr.tabIndex = 0;
+        tr.setAttribute('aria-label', 'Show items that yield ' + r.item);
+        const choose = () => { S.mat = S.mat === r.item ? '' : r.item; if (S.view === 'now' && S.mat) { /* keep view */ } redraw(); document.getElementById('disenchant-list').scrollIntoView({ behavior: 'smooth' }); };
+        tr.addEventListener('click', choose);
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+        const n = td('', 'name'); n.appendChild(qSpan({ item: r.item, quality: '' }));
+        td(gold(r.price_g), 'r');
+        const c7 = r.change_7d_pct, c21 = r.change_21d_pct;
+        td(signedPct(c7), 'r ' + (c7 >= 10 ? 'ah-good' : c7 <= -10 ? 'ah-bad' : ''));
+        td(signedPct(c21), 'r ' + (c21 >= 10 ? 'ah-good' : c21 <= -10 ? 'ah-bad' : ''));
+        td(gold(r.low_21d_g) + ' – ' + gold(r.high_21d_g), 'r');
+        const sp = td('');
+        sp.appendChild(spark(r.spark.map((x) => x.p), { label: r.item + ' daily price, last 4 weeks', color: c7 >= 10 ? 'var(--color-ok)' : c7 <= -10 ? 'var(--color-bad)' : undefined }));
+        td(r.sold_per_hr == null ? '—' : A.g(r.sold_per_hr, 0), 'r');
+        td(d3.format(',')(r.items) + ' items', 'r');
+        return tr;
+      }));
+    });
+    const rising = () => { const d = dash.data('de_mats'); return d.status === 'ok' ? d.data.filter((r) => r.items > 0 && r.change_7d_pct >= 10) : null; };
+    dash.draw('de-rising', (el) => { const r = rising(); el.textContent = r ? String(r.length) : '—'; });
+    dash.draw('de-rising-note', (el) => { const r = rising(); el.textContent = r && r.length ? r.map((x) => x.item + ' ' + A.signed(x.change_7d_pct, 0) + '%').join(', ') : 'up 10% or more in 7 days'; });
   })();
 
   // ---------- Twink Gear ----------
