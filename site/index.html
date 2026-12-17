@@ -181,6 +181,12 @@
   /* Classes tab */
   .ah-lvl { width: 5.5em; }
   .ah-check { display: inline-flex; align-items: center; gap: 6px; }
+  .ah-sortbtn { font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; white-space: nowrap; }
+  .ah-sortbtn:hover { color: var(--color-fg); }
+  .ah-sortbtn:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+  .ah th[aria-sort="ascending"], .ah th[aria-sort="descending"] { color: var(--color-fg); }
+  .ah-dirbtn { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background-color: transparent; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  .ah-dirbtn:hover { color: var(--color-fg); }
   .ah-cap { font-size: var(--cds-font-size-caption); }
   .ah .q-poor { color: #8a8a8a; } .ah .q-common { color: var(--color-fg); } .ah .q-uncommon { color: #1a9e1a; }
   .ah .q-rare { color: #2f6fe0; } .ah .q-epic { color: #9a3fe0; } .ah .q-legendary { color: #e07a00; }
@@ -569,13 +575,19 @@
         <input id="cg-hi" class="ah-input ah-lvl" type="number" min="1" max="60" inputmode="numeric">
         <label for="cg-sort">Sort by</label>
         <select id="cg-sort" class="dash-select">
-          <option value="score">Best stats</option>
-          <option value="deal">Biggest deal</option>
-          <option value="value">Best stats per gold</option>
-          <option value="cheap">Cheapest</option>
-          <option value="level">Highest level</option>
-          <option value="listed">Most listed</option>
+          <option value="score">Stat score</option>
+          <option value="deal">Deal</option>
+          <option value="value">Stat score per gold</option>
+          <option value="price">Price</option>
+          <option value="now">Lowest now</option>
+          <option value="req">Required level</option>
+          <option value="listed">Listed now</option>
+          <option value="sold">Sold/day</option>
+          <option value="vendor">Vendor price</option>
+          <option value="item">Item name</option>
+          <option value="slot">Slot</option>
         </select>
+        <button type="button" class="ah-dirbtn" id="cg-dir" aria-label="Reverse sort order"></button>
         <input id="cg-search" class="ah-input" type="search" placeholder="Search items" aria-label="Search items">
       </div>
       <div class="ah-controls">
@@ -600,7 +612,7 @@
       <p class="ah-note" data-draw="cg-count">—</p>
       <div class="ah-tablewrap">
         <table data-source="class_gear" data-row-key="item">
-          <thead><tr><th>Item</th><th>Slot</th><th class="r">Req</th><th class="r">Stat score</th><th class="r">Price</th><th class="r">Lowest now</th><th class="r">Listed now</th><th class="r">Sold/day</th><th class="r">Vendor</th><th class="r">Deal</th></tr></thead>
+          <thead id="cg-head"><tr><th data-sort="item">Item</th><th data-sort="slot">Slot</th><th class="r" data-sort="req">Req</th><th class="r" data-sort="score">Stat score</th><th class="r" data-sort="price">Price</th><th class="r" data-sort="now">Lowest now</th><th class="r" data-sort="listed">Listed now</th><th class="r" data-sort="sold">Sold/day</th><th class="r" data-sort="vendor">Vendor</th><th class="r" data-sort="deal">Deal</th></tr></thead>
           <tbody data-draw="cg-table"></tbody>
         </table>
       </div>
@@ -1634,6 +1646,9 @@
     };
     fillRoles();
     fillSel($('cg-slot'), [['', 'All slots'], ['weapons', 'All weapons'], ...SLOTS.map((s) => [s, s])], S.slot);
+    S.sort = { cheap: 'now', level: 'req' }[S.sort] || S.sort;
+    if (!['item', 'slot', 'req', 'score', 'value', 'price', 'now', 'listed', 'sold', 'vendor', 'deal'].includes(S.sort)) S.sort = 'score';
+    if (S.dir !== 1 && S.dir !== -1) S.dir = { item: 1, slot: 1, price: 1, now: 1 }[S.sort] || -1;
     $('cg-lo').value = S.lo; $('cg-hi').value = S.hi; $('cg-sort').value = S.sort;
     $('cg-now').checked = S.now; $('cg-fit').checked = S.fit;
     const qBox = $('cg-quality');
@@ -1649,11 +1664,35 @@
     });
     $('cg-class').addEventListener('change', (e) => { S.cls = e.target.value; S.role = S.cls ? Object.keys(ROLES[S.cls])[0] : ''; fillRoles(); redraw(); });
     $('cg-deal').value = S.deal; $('cg-minsold').value = String(S.minsold);
-    $('cg-deal').addEventListener('change', (e) => { S.deal = e.target.value; if (S.deal && S.sort === 'score') { S.sort = 'deal'; $('cg-sort').value = 'deal'; } redraw(); });
+    $('cg-deal').addEventListener('change', (e) => { S.deal = e.target.value; if (S.deal && S.sort === 'score') setSort('deal'); redraw(); });
     $('cg-minsold').addEventListener('change', (e) => { S.minsold = Number(e.target.value) || 0; redraw(); });
     $('cg-role').addEventListener('change', (e) => { S.role = e.target.value; redraw(); });
     $('cg-slot').addEventListener('change', (e) => { S.slot = e.target.value; redraw(); });
-    $('cg-sort').addEventListener('change', (e) => { S.sort = e.target.value; redraw(); });
+    // Header clicks and the "Sort by" menu share one sort: a new column starts in its natural direction, the same column flips.
+    const heads = [...document.querySelectorAll('#cg-head th[data-sort]')];
+    function showSort() {
+      $('cg-sort').value = S.sort;
+      $('cg-dir').textContent = S.dir === 1 ? '↑ Low to high' : '↓ High to low';
+      heads.forEach((th) => {
+        const on = th.dataset.sort === S.sort;
+        th.setAttribute('aria-sort', on ? (S.dir === 1 ? 'ascending' : 'descending') : 'none');
+        th.querySelector('.ah-arrow').textContent = on ? (S.dir === 1 ? ' ▲' : ' ▼') : '';
+      });
+    }
+    function setSort(key, flip) {
+      if (flip && key === S.sort) S.dir = -S.dir;
+      else { S.sort = key; S.dir = (SORTS[key] || SORTS.score).dir; }
+      showSort();
+    }
+    heads.forEach((th) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ah-sortbtn';
+      b.append(...th.childNodes); const ar = document.createElement('span'); ar.className = 'ah-arrow'; ar.setAttribute('aria-hidden', 'true'); b.appendChild(ar);
+      th.appendChild(b);
+      b.addEventListener('click', () => { setSort(th.dataset.sort, true); redraw(); });
+    });
+    $('cg-sort').addEventListener('change', (e) => { setSort(e.target.value); redraw(); });
+    $('cg-dir').addEventListener('click', () => { S.dir = -S.dir; showSort(); redraw(); });
+    showSort();
     const lvl = (v, d) => { const n = parseInt(v, 10); return isFinite(n) ? Math.min(60, Math.max(1, n)) : d; };
     $('cg-lo').addEventListener('change', (e) => { S.lo = lvl(e.target.value, 1); e.target.value = S.lo; redraw(); });
     $('cg-hi').addEventListener('change', (e) => { S.hi = lvl(e.target.value, 60); e.target.value = S.hi; redraw(); });
@@ -1673,6 +1712,15 @@
       if (v > 0 && !(f > v)) return { g: v, kind: 'vendor' };
       return f > 0 ? { g: f, kind: 'flip' } : null;
     }
+    // Sortable columns: value getter and the direction a first click uses (1 = low to high / A to Z).
+    const SORTS = {
+      item: { get: (x) => x.r.item, dir: 1 }, slot: { get: (x) => (x.slot || '~') + ' ' + x.r.type, dir: 1 },
+      req: { get: (x) => x.r.req_level || 1, dir: -1 }, score: { get: (x) => x.sc, dir: -1 },
+      value: { get: (x) => (x.sc != null && x.price > 0 ? x.sc / x.price : null), dir: -1 },
+      price: { get: (x) => x.r.price_g, dir: 1 }, now: { get: (x) => x.r.now_min_g, dir: 1 },
+      listed: { get: (x) => x.r.listed_now || null, dir: -1 }, sold: { get: (x) => x.r.sold_per_day, dir: -1 },
+      vendor: { get: (x) => x.r.vendor_g, dir: -1 }, deal: { get: (x) => (x.deal ? x.deal.g : null), dir: -1 },
+    };
     function pick(rows) {
       const wts = S.cls ? ROLES[S.cls][S.role] : null;
       const lo = Math.min(S.lo, S.hi), hi = Math.max(S.lo, S.hi);
@@ -1693,16 +1741,17 @@
         if (S.fit && sc === 0) return;
         out.push({ r, slot, sc, deal, price: r.now_min_g ?? r.price_g });
       });
-      const val = (x) => (x.sc != null && x.price > 0 ? x.sc / x.price : -1);
-      const by = {
-        score: (a, b) => (b.sc ?? -1) - (a.sc ?? -1) || a.price - b.price,
-        value: (a, b) => val(b) - val(a),
-        cheap: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
-        level: (a, b) => (b.r.req_level || 0) - (a.r.req_level || 0) || (b.sc ?? -1) - (a.sc ?? -1),
-        listed: (a, b) => (b.r.listed_now || 0) - (a.r.listed_now || 0),
-        deal: (a, b) => (b.deal ? b.deal.g : -Infinity) - (a.deal ? a.deal.g : -Infinity),
-      }[S.sort];
-      out.sort(by);
+      // Sort by the chosen column; items without a value go last either way. Ties: higher stat score, then name.
+      const get = (SORTS[S.sort] || SORTS.score).get, dir = S.dir;
+      out.sort((a, b) => {
+        const x = get(a), y = get(b);
+        if (x == null || y == null || x === y) {
+          if (x == null && y != null) return 1;
+          if (y == null && x != null) return -1;
+          return (b.sc ?? -1) - (a.sc ?? -1) || a.r.item.localeCompare(b.r.item);
+        }
+        return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
+      });
       return out;
     }
     const COLS = 10;
